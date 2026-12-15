@@ -7,6 +7,9 @@ use utoipa::ToSchema;
 
 use crate::models::User;
 
+pub mod activity;
+pub mod email;
+pub mod password;
 pub mod two_factor;
 
 /// The signed-in user, as they see themselves.

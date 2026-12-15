@@ -18,6 +18,9 @@ pub fn routes(route: &mut Router) {
         route.middleware(Authenticate).group(|route| {
             route.post("/auth/logout", auth::session::destroy);
             route.get("/account", account::show);
+            route.put("/account/email", account::email::update);
+            route.put("/account/password", account::password::update);
+            route.get("/account/activity", account::activity::index);
             route.post("/account/two-factor", account::two_factor::store);
             route.put("/account/two-factor", account::two_factor::update);
             route.delete("/account/two-factor", account::two_factor::destroy);

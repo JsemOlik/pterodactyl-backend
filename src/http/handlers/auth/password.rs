@@ -2,9 +2,10 @@ use laravel::auth::{Passwords, ResetPasswordEmail};
 use laravel::hash::Password;
 use laravel::http::NoContent;
 use laravel::mail;
-use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 use laravel::validation::ValidRequest;
+
+use crate::activity::Activity;
 use utoipa::ToSchema;
 
 use crate::config::frontend::frontend_url;
@@ -70,9 +71,15 @@ pub struct ResetPassword {
     request_body = ResetPassword,
     responses((status = 204), (status = 422, description = "Invalid or expired token, or a weak password"))
 )]
-pub async fn update(passwords: Passwords<User>, Valid(input): Valid<ResetPassword>) -> laravel::Result<NoContent> {
-    passwords
+pub async fn update(passwords: Passwords<User>, input: ValidRequest<ResetPassword>) -> laravel::Result<NoContent> {
+    let user = passwords
         .reset(input.email.trim(), &input.token, &input.password)
+        .await?;
+
+    Activity::event("auth:password-reset", input.request())
+        .actor(&user)
+        .subject(&user)
+        .log()
         .await?;
 
     Ok(NoContent)

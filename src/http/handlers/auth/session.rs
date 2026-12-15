@@ -7,6 +7,7 @@ use laravel::validation::{ValidRequest, invalid};
 use utoipa::ToSchema;
 
 use super::{LoginResult, PendingLogin};
+use crate::activity::Activity;
 use crate::models::User;
 
 #[laravel::input]
@@ -42,10 +43,17 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
 
     rate_limit::check(&key, limit).await??;
 
-    let user = match User::find_by_login(&login.user).await? {
+    let user = User::find_by_login(&login.user).await?;
+    let user = match user {
         Some(user) if hash::check(&login.password, &user.password).await => user,
-        _ => {
+        user => {
             rate_limit::hit(&key, limit).await?;
+            if let Some(user) = &user {
+                Activity::event("auth:fail", login.request())
+                    .subject(user)
+                    .log()
+                    .await?;
+            }
             invalid!(user => "These credentials do not match our records.");
         }
     };
@@ -58,6 +66,11 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
     }
 
     auth.login(&user).remember(login.remember).await?;
+    Activity::event("auth:success", login.request())
+        .actor(&user)
+        .subject(&user)
+        .log()
+        .await?;
 
     Ok(Json(LoginResult::complete(&user)))
 }

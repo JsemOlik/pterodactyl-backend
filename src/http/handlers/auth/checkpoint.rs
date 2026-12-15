@@ -5,6 +5,7 @@ use laravel::validation::{ValidRequest, invalid};
 use utoipa::ToSchema;
 
 use super::{LoginResult, PendingLogin};
+use crate::activity::Activity;
 use crate::models::User;
 use crate::two_factor;
 
@@ -65,6 +66,17 @@ pub async fn store(auth: Auth<User>, checkpoint: ValidRequest<Checkpoint>) -> la
     rate_limit::clear(&key).await?;
     PendingLogin::finish(request)?;
     auth.login(&user).remember(pending.remember).await?;
+    let method = if checkpoint.recovery_code.is_some() {
+        "recovery_code"
+    } else {
+        "totp"
+    };
+    Activity::event("auth:checkpoint", request)
+        .actor(&user)
+        .subject(&user)
+        .property("method", method)
+        .log()
+        .await?;
 
     Ok(Json(LoginResult::complete(&user)))
 }

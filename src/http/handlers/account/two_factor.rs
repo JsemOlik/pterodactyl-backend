@@ -3,10 +3,11 @@ use laravel::hash::Password;
 use laravel::http::NoContent;
 use laravel::model::update;
 use laravel::prelude::*;
-use laravel::validation::invalid;
+use laravel::validation::{ValidRequest, invalid};
 use serde::Serialize;
 use utoipa::ToSchema;
 
+use crate::activity::Activity;
 use crate::models::{RecoveryCode, User};
 use crate::two_factor;
 
@@ -73,7 +74,7 @@ pub struct RecoveryCodes {
 )]
 pub async fn update(
     Authenticated(mut user): Authenticated<User>,
-    Valid(input): Valid<EnableTwoFactor>,
+    input: ValidRequest<EnableTwoFactor>,
 ) -> laravel::Result<Json<RecoveryCodes>> {
     if user.has_two_factor() {
         return Err(laravel::abort_with(
@@ -93,6 +94,11 @@ pub async fn update(
     })
     .await?;
     let recovery_codes = two_factor::regenerate_recovery_codes(&user).await?;
+    Activity::event("user:two-factor.create", input.request())
+        .actor(&user)
+        .subject(&user)
+        .log()
+        .await?;
 
     Ok(Json(RecoveryCodes { recovery_codes }))
 }
@@ -116,7 +122,7 @@ pub struct DisableTwoFactor {
 )]
 pub async fn destroy(
     Authenticated(mut user): Authenticated<User>,
-    Valid(_input): Valid<DisableTwoFactor>,
+    input: ValidRequest<DisableTwoFactor>,
 ) -> laravel::Result<NoContent> {
     update!(user {
         totp_secret: None,
@@ -127,6 +133,12 @@ pub async fn destroy(
     RecoveryCode::query()
         .filter(RecoveryCode::user_id.eq(user.id))
         .delete()
+        .await?;
+
+    Activity::event("user:two-factor.delete", input.request())
+        .actor(&user)
+        .subject(&user)
+        .log()
         .await?;
 
     Ok(NoContent)
