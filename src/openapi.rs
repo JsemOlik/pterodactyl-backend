@@ -28,6 +28,19 @@ use crate::http::handlers;
         handlers::account::api_keys::index,
         handlers::account::api_keys::store,
         handlers::account::api_keys::destroy,
+        handlers::admin::locations::index,
+        handlers::admin::locations::store,
+        handlers::admin::locations::show,
+        handlers::admin::locations::update,
+        handlers::admin::locations::destroy,
+        handlers::admin::nodes::index,
+        handlers::admin::nodes::store,
+        handlers::admin::nodes::show,
+        handlers::admin::nodes::update,
+        handlers::admin::nodes::destroy,
+        handlers::admin::nodes::configuration::show,
+        handlers::admin::nodes::token::update,
+        handlers::admin::nodes::system_information::show,
     )
 )]
 pub struct ApiDoc;
