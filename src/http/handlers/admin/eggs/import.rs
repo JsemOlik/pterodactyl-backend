@@ -27,8 +27,14 @@ fn read(body: serde_json::Value) -> laravel::Result<EggFile> {
 )]
 pub async fn store(Json(body): Json<serde_json::Value>) -> laravel::Result<(StatusCode, Json<EggResource>)> {
     let file = read(body)?;
+    let id = create_egg(&file).await?;
 
-    let id = db::transaction(async |_| {
+    Ok((StatusCode::CREATED, Json(find(id).await?)))
+}
+
+/// Creates an egg, with its variables and tags, from an egg file. Returns its id.
+pub(super) async fn create_egg(file: &EggFile) -> laravel::Result<u64> {
+    db::transaction(async |_| {
         let egg = create!(Egg {
             uuid: laravel::str::uuid(),
             name: &file.name,
@@ -48,14 +54,12 @@ pub async fn store(Json(body): Json<serde_json::Value>) -> laravel::Result<(Stat
             script_container: &file.script_container,
         })
         .await?;
-        save_variables(&egg, &file).await?;
-        save_tags(&egg, &file).await?;
+        save_variables(&egg, file).await?;
+        save_tags(&egg, file).await?;
 
         Ok(egg.id)
     })
-    .await?;
-
-    Ok((StatusCode::CREATED, Json(find(id).await?)))
+    .await
 }
 
 /// Replace an egg's settings with an egg file's. Variables are matched by name, so servers keep the values they
