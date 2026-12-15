@@ -288,7 +288,7 @@ async fn find(id: u64) -> laravel::Result<NodeResource> {
 
 /// Sends `node`'s new settings to Wings, reached the way it was configured before the change.
 async fn push_configuration(previous: &Node, node: Node) -> laravel::Result<UpdatedNode> {
-    let configuration = node.configuration(&laravel::config().app.url);
+    let configuration = node.configuration(&laravel::config().app.url).await?;
     let wings_updated = match wings::update_configuration(previous, &configuration).await {
         Ok(()) => true,
         Err(error) => {
