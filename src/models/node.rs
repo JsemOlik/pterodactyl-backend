@@ -1,12 +1,12 @@
 use laravel::crypt::Encrypted;
-use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::models::Location;
+use crate::models::{Allocation, Location};
 
 pub const DEFAULT_DAEMON_BASE: &str = "/var/lib/pterodactyl/volumes";
 const TOKEN_ID_LENGTH: usize = 16;
@@ -61,6 +61,8 @@ pub struct Node {
 
     #[belongs_to]
     pub location: BelongsTo<Location>,
+    #[has_many]
+    pub allocations: HasMany<Allocation>,
 }
 
 /// A fresh `(token_id, token)` pair for Wings.

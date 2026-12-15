@@ -13,6 +13,7 @@ use crate::models::{Location, Node, Scheme, daemon_token};
 use crate::openapi::Page;
 use crate::wings;
 
+pub mod allocations;
 pub mod configuration;
 pub mod system_information;
 pub mod token;

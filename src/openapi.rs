@@ -41,6 +41,12 @@ use crate::http::handlers;
         handlers::admin::nodes::configuration::show,
         handlers::admin::nodes::token::update,
         handlers::admin::nodes::system_information::show,
+        handlers::admin::nodes::allocations::index,
+        handlers::admin::nodes::allocations::store,
+        handlers::admin::nodes::allocations::update,
+        handlers::admin::nodes::allocations::destroy,
+        handlers::admin::nodes::allocations::batch::destroy,
+        handlers::admin::nodes::allocations::ips::index,
     )
 )]
 pub struct ApiDoc;

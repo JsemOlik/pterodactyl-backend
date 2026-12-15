@@ -51,6 +51,19 @@ pub fn routes(route: &mut Router) {
                     admin::nodes::system_information::show,
                 );
 
+                route.get("/nodes/{node}/allocations", admin::nodes::allocations::index);
+                route.post("/nodes/{node}/allocations", admin::nodes::allocations::store);
+                route.delete("/nodes/{node}/allocations", admin::nodes::allocations::batch::destroy);
+                route.get("/nodes/{node}/allocations/ips", admin::nodes::allocations::ips::index);
+                route.put(
+                    "/nodes/{node}/allocations/{allocation}",
+                    admin::nodes::allocations::update,
+                );
+                route.delete(
+                    "/nodes/{node}/allocations/{allocation}",
+                    admin::nodes::allocations::destroy,
+                );
+
                 // Both hand out or replace the node's secret token.
                 route.middleware(session_only).group(|route| {
                     route.get("/nodes/{node}/configuration", admin::nodes::configuration::show);
