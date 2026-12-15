@@ -1,4 +1,5 @@
 use laravel::auth::{Authenticatable, RememberToken};
+use laravel::crypt::Encrypted;
 use laravel::hash::PasswordHash;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::str::Uuid;
@@ -20,11 +21,20 @@ pub struct User {
     pub root_admin: bool,
     #[default]
     pub language: String,
+    #[serde(skip)]
+    pub totp_secret: Option<Encrypted<String>>,
+    pub totp_enabled_at: Option<Timestamp>,
+    #[serde(skip)]
+    pub totp_last_step: Option<i64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
 
 impl User {
+    pub fn has_two_factor(&self) -> bool {
+        self.totp_enabled_at.is_some()
+    }
+
     /// Users sign in with either their username or their email address.
     pub async fn find_by_login(login: &str) -> laravel::Result<Option<Self>> {
         let login = login.trim().to_lowercase();

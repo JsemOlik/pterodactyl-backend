@@ -6,7 +6,7 @@ use laravel::rate_limit::{self, Limit};
 use laravel::validation::{ValidRequest, invalid};
 use utoipa::ToSchema;
 
-use crate::http::handlers::account::AccountResource;
+use super::{LoginResult, PendingLogin};
 use crate::models::User;
 
 #[laravel::input]
@@ -23,19 +23,20 @@ pub struct Login {
     remember: bool,
 }
 
-/// Sign in with a username or email address and a password.
+/// Sign in with a username or email address and a password. Users with two-factor authentication enabled must then
+/// finish signing in at `/api/v1/auth/login/checkpoint`.
 #[utoipa::path(
     post,
     path = "/api/v1/auth/login",
     tag = "auth",
     request_body = Login,
     responses(
-        (status = 200, body = AccountResource),
+        (status = 200, body = LoginResult),
         (status = 422, description = "Invalid credentials"),
         (status = 429, description = "Too many failed attempts"),
     )
 )]
-pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Result<Json<AccountResource>> {
+pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Result<Json<LoginResult>> {
     let limit = Limit::per_minute(5);
     let key = format!("login:{}|{}", login.user.trim().to_lowercase(), login.request().ip());
 
@@ -50,9 +51,15 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
     };
 
     rate_limit::clear(&key).await?;
+
+    if user.has_two_factor() {
+        PendingLogin::start(login.request(), &user, login.remember)?;
+        return Ok(Json(LoginResult::two_factor_required()));
+    }
+
     auth.login(&user).remember(login.remember).await?;
 
-    Ok(Json(AccountResource::from(&user)))
+    Ok(Json(LoginResult::complete(&user)))
 }
 
 /// Sign out of the current session.

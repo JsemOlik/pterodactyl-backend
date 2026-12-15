@@ -11,10 +11,14 @@ pub fn routes(route: &mut Router) {
         route.get("/openapi.json", openapi::show);
 
         route.post("/auth/login", auth::session::store);
+        route.post("/auth/login/checkpoint", auth::checkpoint::store);
 
         route.middleware(Authenticate).group(|route| {
             route.post("/auth/logout", auth::session::destroy);
             route.get("/account", account::show);
+            route.post("/account/two-factor", account::two_factor::store);
+            route.put("/account/two-factor", account::two_factor::update);
+            route.delete("/account/two-factor", account::two_factor::destroy);
         });
     });
 }
