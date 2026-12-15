@@ -3400,6 +3400,7 @@ name = "pterodactyl-backend"
 version = "0.1.0"
 dependencies = [
  "hex",
+ "ipnet",
  "laravel-rust",
  "lettre",
  "mimalloc",
