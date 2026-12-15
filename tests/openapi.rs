@@ -43,3 +43,25 @@ async fn the_document_is_served(app: Application) {
         .assert_ok()
         .assert_json_path("info.title", json!("Pterodactyl Panel API"));
 }
+
+#[laravel::test]
+async fn every_operation_has_a_unique_id(_app: Application) {
+    let document = serde_json::to_value(app::openapi::document()).unwrap();
+    let mut ids = Vec::new();
+    for (path, item) in document["paths"].as_object().unwrap() {
+        for (method, operation) in item.as_object().unwrap() {
+            let id = operation["operationId"].as_str();
+            assert!(id.is_some(), "{method} {path} has no operationId");
+            ids.push(id.unwrap().to_owned());
+        }
+    }
+
+    let count = ids.len();
+    ids.sort();
+    ids.dedup();
+    assert_eq!(
+        ids.len(),
+        count,
+        "operationIds must be unique, since the SPA's client is named after them"
+    );
+}

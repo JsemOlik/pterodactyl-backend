@@ -42,7 +42,7 @@ impl From<ApiKey> for ApiKeyResource {
 }
 
 /// The account's API keys.
-#[utoipa::path(get, path = "/api/v1/account/api-keys", tag = "account", responses((status = 200, body = Vec<ApiKeyResource>)))]
+#[utoipa::path(get, path = "/api/v1/account/api-keys", operation_id = "listApiKeys", tag = "account", responses((status = 200, body = Vec<ApiKeyResource>)))]
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Json<Vec<ApiKeyResource>>> {
     let keys = ApiKey::query()
         .filter(ApiKey::user_id.eq(user.id))
@@ -78,7 +78,7 @@ pub struct CreatedApiKey {
 /// Create an API key. The full token is in the response and can't be retrieved again.
 #[utoipa::path(
     post,
-    path = "/api/v1/account/api-keys",
+    path = "/api/v1/account/api-keys", operation_id = "createApiKey",
     tag = "account",
     request_body = StoreApiKey,
     responses(
@@ -137,7 +137,7 @@ pub async fn store(
 /// Revoke an API key.
 #[utoipa::path(
     delete,
-    path = "/api/v1/account/api-keys/{identifier}",
+    path = "/api/v1/account/api-keys/{identifier}", operation_id = "deleteApiKey",
     tag = "account",
     params(("identifier" = String, Path)),
     responses((status = 204), (status = 404))

@@ -24,7 +24,7 @@ pub struct UpdateEmail {
 /// Change the account's email address. Needs the current password.
 #[utoipa::path(
     put,
-    path = "/api/v1/account/email",
+    path = "/api/v1/account/email", operation_id = "updateEmail",
     tag = "account",
     request_body = UpdateEmail,
     responses((status = 200, body = AccountResource), (status = 422, description = "Taken email or wrong password"))

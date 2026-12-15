@@ -34,7 +34,7 @@ impl From<SshKey> for SshKeyResource {
 }
 
 /// The account's SSH keys for SFTP.
-#[utoipa::path(get, path = "/api/v1/account/ssh-keys", tag = "account", responses((status = 200, body = Vec<SshKeyResource>)))]
+#[utoipa::path(get, path = "/api/v1/account/ssh-keys", operation_id = "listSshKeys", tag = "account", responses((status = 200, body = Vec<SshKeyResource>)))]
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Json<Vec<SshKeyResource>>> {
     let keys = SshKey::query()
         .filter(SshKey::user_id.eq(user.id))
@@ -59,7 +59,7 @@ pub struct StoreSshKey {
 /// Add an SSH key. RSA keys need at least 2048 bits; DSA keys are refused.
 #[utoipa::path(
     post,
-    path = "/api/v1/account/ssh-keys",
+    path = "/api/v1/account/ssh-keys", operation_id = "createSshKey",
     tag = "account",
     request_body = StoreSshKey,
     responses((status = 201, body = SshKeyResource), (status = 422, description = "Invalid, unsupported or duplicate key"))
@@ -103,7 +103,7 @@ pub async fn store(
 /// Remove an SSH key.
 #[utoipa::path(
     delete,
-    path = "/api/v1/account/ssh-keys/{id}",
+    path = "/api/v1/account/ssh-keys/{id}", operation_id = "deleteSshKey",
     tag = "account",
     params(("id" = u64, Path)),
     responses((status = 204), (status = 404))
