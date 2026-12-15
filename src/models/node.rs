@@ -188,3 +188,20 @@ impl NodeFactory {
         })
     }
 }
+
+/// Wings signs in as its node, with `Authorization: Bearer <token_id>.<token>`.
+impl laravel::auth::Authenticatable for Node {
+    type Id = u64;
+
+    fn auth_id(&self) -> u64 {
+        self.id
+    }
+
+    fn auth_password(&self) -> Option<&laravel::hash::PasswordHash> {
+        None
+    }
+
+    fn remember_token(&self) -> Option<&str> {
+        None
+    }
+}
