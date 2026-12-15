@@ -39,6 +39,7 @@ use crate::http::handlers;
         handlers::admin::nodes::update,
         handlers::admin::nodes::destroy,
         handlers::admin::nodes::configuration::show,
+        handlers::admin::nodes::deploy_key::store,
         handlers::admin::nodes::token::update,
         handlers::admin::nodes::system_information::show,
         handlers::admin::nodes::allocations::index,

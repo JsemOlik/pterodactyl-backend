@@ -92,6 +92,7 @@ pub fn routes(route: &mut Router) {
 
                 // Both hand out or replace the node's secret token.
                 route.middleware(session_only).group(|route| {
+                    route.post("/nodes/{node}/deploy-key", admin::nodes::deploy_key::store);
                     route.get("/nodes/{node}/configuration", admin::nodes::configuration::show);
                     route.put("/nodes/{node}/token", admin::nodes::token::update);
                 });
