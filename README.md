@@ -1,34 +1,37 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Pterodactyl Panel — Rust backend
 
-## About Laravel
+The API for a rewrite of [Pterodactyl Panel](https://pterodactyl.io), built on [Laravel for Rust](https://laravel.com/rust/docs). It serves the SPA in [`pterdactyl-frontend`](https://github.com/JsemOlik/pterdactyl-frontend) and stays wire-compatible with the stock Go [Wings](https://github.com/pterodactyl/wings) daemon.
 
-Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
+## Development
 
-- [Simple, fast routing engine](https://laravel.com/rust/docs/routing).
-- Modern frontends in React or Vue with [Inertia](https://laravel.com/rust/docs/inertia).
-- Expressive [request validation](https://laravel.com/rust/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/rust/docs/session) and [cache](https://laravel.com/rust/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/rust/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/rust/docs/migrations).
-- [Robust background job processing](https://laravel.com/rust/docs/queues).
-- [Concurrent task management](https://laravel.com/rust/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/rust/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/rust/docs/broadcasting).
+Requirements: Rust (see `rust-version` in `Cargo.toml`), the `laravel` CLI, Node.js (for the dev file watcher), and Docker.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+```shell
+docker compose -f compose.dev.yml up -d   # Postgres, Redis, Mailpit
+cp .env.example .env
+laravel key:generate
+laravel migrate
+laravel dev                               # API on http://127.0.0.1:8000 + queue worker, reloads on change
+```
 
-## Learning Laravel
+The SPA's dev server proxies `/api` to this server, so the browser sees one origin and the session cookie and CSRF token just work.
 
-Laravel for Rust has extensive and thorough [documentation](https://laravel.com/rust/docs), making it a breeze to get started with the framework. If you're new to Laravel for Rust, start with the [installation guide](https://laravel.com/rust/docs/installation).
+| Route prefix | Used by | Auth |
+|---|---|---|
+| `/api/v1` | the SPA | session cookie + CSRF |
+| `/api/remote` | Wings | node token |
+| `/up` | health checks | none |
 
-## Code of Conduct
+The OpenAPI document for `/api/v1` is served at `/api/v1/openapi.json` and can be written to a file with `laravel p:openapi --output openapi.json`.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## Checks
 
-## Security Vulnerabilities
-
-Please review [our security policy](https://github.com/laravel/rust/security/policy) on how to report security vulnerabilities.
+```shell
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
 
 ## License
 
-Laravel for Rust is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+MIT
