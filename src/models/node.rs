@@ -1,12 +1,12 @@
 use laravel::crypt::Encrypted;
-use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, BelongsToMany, Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::models::{Allocation, Location};
+use crate::models::{Allocation, Location, Mount};
 
 pub const DEFAULT_DAEMON_BASE: &str = "/var/lib/pterodactyl/volumes";
 const TOKEN_ID_LENGTH: usize = 16;
@@ -63,6 +63,8 @@ pub struct Node {
     pub location: BelongsTo<Location>,
     #[has_many]
     pub allocations: HasMany<Allocation>,
+    #[belongs_to_many]
+    pub mounts: BelongsToMany<Mount>,
 }
 
 /// A fresh `(token_id, token)` pair for Wings.
@@ -84,11 +86,21 @@ impl Node {
         format!("{scheme}://{}:{}", self.fqdn, self.daemon_listen)
     }
 
-    /// The node's part of Wings' `config.yml`. Wings keeps every other setting it already has.
-    pub fn configuration(&self, panel_url: &str) -> Configuration {
+    /// The node's part of Wings' `config.yml`, with the sources of the mounts on this node. Wings keeps every
+    /// other setting it already has.
+    pub async fn configuration(&self, panel_url: &str) -> laravel::Result<Configuration> {
+        let mut allowed_mounts: Vec<String> = self
+            .mounts()
+            .get()
+            .await?
+            .into_iter()
+            .map(|mount| mount.source)
+            .collect();
+        allowed_mounts.sort();
+        allowed_mounts.dedup();
         let fqdn = self.fqdn.to_lowercase();
 
-        Configuration {
+        Ok(Configuration {
             debug: false,
             uuid: self.uuid,
             token_id: self.daemon_token_id.clone(),
@@ -109,9 +121,9 @@ impl Node {
                     bind_port: self.daemon_sftp,
                 },
             },
-            allowed_mounts: Vec::new(),
+            allowed_mounts,
             remote: panel_url.trim_end_matches('/').to_owned(),
-        }
+        })
     }
 }
 
