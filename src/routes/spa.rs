@@ -1,7 +1,7 @@
 use laravel::prelude::*;
 
-use crate::http::handlers::{account, auth, meta, openapi};
-use crate::http::middleware::{AuthenticateSessionOrKey, accept_json, session_only};
+use crate::http::handlers::{account, admin, auth, meta, openapi};
+use crate::http::middleware::{AuthenticateSessionOrKey, accept_json, root_admin, session_only};
 
 /// The API the SPA talks to. It lives in the `web` group so it gets the session and CSRF protection. Most of it also
 /// takes an account API key (`Authorization: Bearer ptlc_…`).
@@ -32,6 +32,30 @@ pub fn routes(route: &mut Router) {
                 route.get("/account/api-keys", account::api_keys::index);
                 route.post("/account/api-keys", account::api_keys::store);
                 route.delete("/account/api-keys/{identifier}", account::api_keys::destroy);
+            });
+
+            route.prefix("/admin").middleware(root_admin).group(|route| {
+                route.get("/locations", admin::locations::index);
+                route.post("/locations", admin::locations::store);
+                route.get("/locations/{location}", admin::locations::show);
+                route.put("/locations/{location}", admin::locations::update);
+                route.delete("/locations/{location}", admin::locations::destroy);
+
+                route.get("/nodes", admin::nodes::index);
+                route.post("/nodes", admin::nodes::store);
+                route.get("/nodes/{node}", admin::nodes::show);
+                route.put("/nodes/{node}", admin::nodes::update);
+                route.delete("/nodes/{node}", admin::nodes::destroy);
+                route.get(
+                    "/nodes/{node}/system-information",
+                    admin::nodes::system_information::show,
+                );
+
+                // Both hand out or replace the node's secret token.
+                route.middleware(session_only).group(|route| {
+                    route.get("/nodes/{node}/configuration", admin::nodes::configuration::show);
+                    route.put("/nodes/{node}/token", admin::nodes::token::update);
+                });
             });
         });
     });

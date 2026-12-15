@@ -5,6 +5,7 @@ use laravel::prelude::*;
 use laravel::session::StartSession;
 
 use crate::http::guards::ApiKeys;
+use crate::models::User;
 
 /// SPA API routes live in the `web` group, which renders errors as HTML unless the client asks for JSON.
 #[middleware]
@@ -66,6 +67,17 @@ impl Middleware for VerifyCsrfUnlessBearer {
 pub async fn session_only(request: Request, next: Next) -> laravel::Result<Response> {
     if request.bearer_token().is_some() {
         return Err(laravel::abort_with(403, "This action can't be done with an API key."));
+    }
+
+    Ok(next.run(request).await)
+}
+
+/// Only root administrators get past this. Runs after authentication.
+#[middleware]
+pub async fn root_admin(request: Request, next: Next) -> laravel::Result<Response> {
+    let user: Option<User> = request.user().await?;
+    if !user.is_some_and(|user| user.root_admin) {
+        return Err(laravel::abort_with(403, "This action needs an administrator."));
     }
 
     Ok(next.run(request).await)
