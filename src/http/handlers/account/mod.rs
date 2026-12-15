@@ -8,6 +8,7 @@ use utoipa::ToSchema;
 use crate::models::User;
 
 pub mod activity;
+pub mod api_keys;
 pub mod email;
 pub mod password;
 pub mod ssh_keys;

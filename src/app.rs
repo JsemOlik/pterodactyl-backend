@@ -1,7 +1,10 @@
 use laravel::config::mail::MailerConfig;
 use laravel::foundation::ApplicationBuilder;
+use laravel::http::middleware::PreventRequestForgery;
+use laravel::session::StartSession;
 use laravel::{Application, model};
 
+use crate::http::middleware::{StartSessionUnlessBearer, VerifyCsrfUnlessBearer};
 use crate::models::User;
 use crate::routes;
 use crate::smtp::{SmtpConfig, SmtpTransport};
@@ -20,6 +23,15 @@ pub fn configure() -> ApplicationBuilder {
                 .web(routes::spa::routes)
                 .api(routes::remote::routes)
                 .health("/up");
+        })
+        .with_middleware(|middleware, _| {
+            // API-key requests skip the session and CSRF. Re-added in the same order, after `EncryptCookies`.
+            middleware.remove::<StartSession>();
+            middleware.remove::<PreventRequestForgery>();
+            middleware.web(|web| {
+                web.append(StartSessionUnlessBearer);
+                web.append(VerifyCsrfUnlessBearer::default());
+            });
         })
         .with_config(|config, _| {
             config.mail.add_mailer("smtp", MailerConfig::custom("smtp"));

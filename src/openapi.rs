@@ -25,6 +25,9 @@ use crate::http::handlers;
         handlers::account::ssh_keys::index,
         handlers::account::ssh_keys::store,
         handlers::account::ssh_keys::destroy,
+        handlers::account::api_keys::index,
+        handlers::account::api_keys::store,
+        handlers::account::api_keys::destroy,
     )
 )]
 pub struct ApiDoc;
