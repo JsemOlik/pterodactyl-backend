@@ -1,0 +1,84 @@
+//! Records what happened, by whom, from where, and to what, for the activity feeds.
+
+use std::net::IpAddr;
+
+use laravel::http::Request;
+use laravel::model::create;
+use serde::Serialize;
+use serde_json::{Map, Value};
+
+use crate::models::{ActivityLog, ActivityLogSubject, User};
+
+/// A record an activity entry can be about.
+pub trait Subject {
+    const TYPE: &'static str;
+
+    fn subject_id(&self) -> u64;
+}
+
+impl Subject for User {
+    const TYPE: &'static str = "user";
+
+    fn subject_id(&self) -> u64 {
+        self.id
+    }
+}
+
+#[must_use = "an activity is only recorded once `log` is awaited"]
+pub struct Activity {
+    event: &'static str,
+    ip: IpAddr,
+    actor_id: Option<u64>,
+    properties: Map<String, Value>,
+    subjects: Vec<(&'static str, u64)>,
+}
+
+impl Activity {
+    /// Starts an entry for `event`, from the IP address of `request`.
+    pub fn event(event: &'static str, request: &Request) -> Self {
+        Self {
+            event,
+            ip: request.ip(),
+            actor_id: None,
+            properties: Map::new(),
+            subjects: Vec::new(),
+        }
+    }
+
+    pub fn actor(mut self, user: &User) -> Self {
+        self.actor_id = Some(user.id);
+        self
+    }
+
+    pub fn subject<S: Subject>(mut self, subject: &S) -> Self {
+        self.subjects.push((S::TYPE, subject.subject_id()));
+        self
+    }
+
+    pub fn property(mut self, key: &str, value: impl Serialize) -> Self {
+        self.properties
+            .insert(key.to_owned(), serde_json::to_value(value).unwrap_or(Value::Null));
+        self
+    }
+
+    pub async fn log(self) -> laravel::Result<ActivityLog> {
+        let entry = create!(ActivityLog {
+            event: self.event,
+            ip: self.ip,
+            actor_id: self.actor_id,
+            properties: Value::Object(self.properties),
+        })
+        .await?;
+
+        for (subject_type, subject_id) in self.subjects {
+            create!(ActivityLogSubject {
+                activity_log_id: entry.id,
+                subject_type,
+                subject_id
+            })
+            .await?;
+        }
+
+        Ok(entry)
+    }
+}
