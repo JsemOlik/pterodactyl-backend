@@ -21,6 +21,9 @@ pub fn routes(route: &mut Router) {
             route.put("/account/email", account::email::update);
             route.put("/account/password", account::password::update);
             route.get("/account/activity", account::activity::index);
+            route.get("/account/ssh-keys", account::ssh_keys::index);
+            route.post("/account/ssh-keys", account::ssh_keys::store);
+            route.delete("/account/ssh-keys/{id}", account::ssh_keys::destroy);
             route.post("/account/two-factor", account::two_factor::store);
             route.put("/account/two-factor", account::two_factor::update);
             route.delete("/account/two-factor", account::two_factor::destroy);

@@ -10,6 +10,7 @@ use crate::models::User;
 pub mod activity;
 pub mod email;
 pub mod password;
+pub mod ssh_keys;
 pub mod two_factor;
 
 /// The signed-in user, as they see themselves.
