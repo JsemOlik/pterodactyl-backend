@@ -1,0 +1,64 @@
+use laravel::auth::Auth;
+use laravel::hash::{self, Password};
+use laravel::http::NoContent;
+use laravel::prelude::*;
+use laravel::rate_limit::{self, Limit};
+use laravel::validation::{ValidRequest, invalid};
+use utoipa::ToSchema;
+
+use crate::http::handlers::account::AccountResource;
+use crate::models::User;
+
+#[laravel::input]
+#[validate(anyone)]
+#[derive(ToSchema)]
+pub struct Login {
+    /// A username or an email address.
+    #[validate(required, max_length(255))]
+    user: String,
+    #[validate(required)]
+    #[schema(value_type = String, format = Password)]
+    password: Password,
+    #[serde(default)]
+    remember: bool,
+}
+
+/// Sign in with a username or email address and a password.
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/login",
+    tag = "auth",
+    request_body = Login,
+    responses(
+        (status = 200, body = AccountResource),
+        (status = 422, description = "Invalid credentials"),
+        (status = 429, description = "Too many failed attempts"),
+    )
+)]
+pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Result<Json<AccountResource>> {
+    let limit = Limit::per_minute(5);
+    let key = format!("login:{}|{}", login.user.trim().to_lowercase(), login.request().ip());
+
+    rate_limit::check(&key, limit).await??;
+
+    let user = match User::find_by_login(&login.user).await? {
+        Some(user) if hash::check(&login.password, &user.password).await => user,
+        _ => {
+            rate_limit::hit(&key, limit).await?;
+            invalid!(user => "These credentials do not match our records.");
+        }
+    };
+
+    rate_limit::clear(&key).await?;
+    auth.login(&user).remember(login.remember).await?;
+
+    Ok(Json(AccountResource::from(&user)))
+}
+
+/// Sign out of the current session.
+#[utoipa::path(post, path = "/api/v1/auth/logout", tag = "auth", responses((status = 204)))]
+pub async fn destroy(auth: Auth<User>) -> laravel::Result<NoContent> {
+    auth.logout().await?;
+
+    Ok(NoContent)
+}

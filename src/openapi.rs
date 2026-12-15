@@ -7,7 +7,13 @@ use crate::http::handlers;
 #[derive(OpenApi)]
 #[openapi(
     info(title = "Pterodactyl Panel API", version = env!("CARGO_PKG_VERSION")),
-    paths(handlers::meta::show, handlers::openapi::show)
+    paths(
+        handlers::meta::show,
+        handlers::openapi::show,
+        handlers::auth::session::store,
+        handlers::auth::session::destroy,
+        handlers::account::show,
+    )
 )]
 pub struct ApiDoc;
 
