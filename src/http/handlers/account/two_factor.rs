@@ -23,7 +23,7 @@ pub struct TwoFactorSetup {
 /// Start setting up two-factor authentication. Replaces any setup that wasn't confirmed.
 #[utoipa::path(
     post,
-    path = "/api/v1/account/two-factor",
+    path = "/api/v1/account/two-factor", operation_id = "setupTwoFactor",
     tag = "account",
     responses((status = 200, body = TwoFactorSetup), (status = 409, description = "Already enabled"))
 )]
@@ -67,7 +67,7 @@ pub struct RecoveryCodes {
 /// Confirm the setup with a code from the authenticator app and turn two-factor authentication on.
 #[utoipa::path(
     put,
-    path = "/api/v1/account/two-factor",
+    path = "/api/v1/account/two-factor", operation_id = "enableTwoFactor",
     tag = "account",
     request_body = EnableTwoFactor,
     responses((status = 200, body = RecoveryCodes), (status = 422, description = "Wrong code or password"))
@@ -115,7 +115,7 @@ pub struct DisableTwoFactor {
 /// Turn two-factor authentication off and delete the recovery codes.
 #[utoipa::path(
     delete,
-    path = "/api/v1/account/two-factor",
+    path = "/api/v1/account/two-factor", operation_id = "disableTwoFactor",
     tag = "account",
     request_body = DisableTwoFactor,
     responses((status = 204), (status = 422, description = "Wrong password"))

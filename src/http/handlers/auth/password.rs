@@ -23,7 +23,7 @@ pub struct ForgotPassword {
 /// Email a password reset link. Responds the same whether or not the address has an account.
 #[utoipa::path(
     post,
-    path = "/api/v1/auth/password/forgot",
+    path = "/api/v1/auth/password/forgot", operation_id = "forgotPassword",
     tag = "auth",
     request_body = ForgotPassword,
     responses((status = 204), (status = 429, description = "Too many requests"))
@@ -66,7 +66,7 @@ pub struct ResetPassword {
 /// Set a new password with the token from a reset link. Signs the user out everywhere; they sign in again after.
 #[utoipa::path(
     post,
-    path = "/api/v1/auth/password/reset",
+    path = "/api/v1/auth/password/reset", operation_id = "resetPassword",
     tag = "auth",
     request_body = ResetPassword,
     responses((status = 204), (status = 422, description = "Invalid or expired token, or a weak password"))

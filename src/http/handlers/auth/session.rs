@@ -28,7 +28,7 @@ pub struct Login {
 /// finish signing in at `/api/v1/auth/login/checkpoint`.
 #[utoipa::path(
     post,
-    path = "/api/v1/auth/login",
+    path = "/api/v1/auth/login", operation_id = "login",
     tag = "auth",
     request_body = Login,
     responses(
@@ -76,7 +76,7 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
 }
 
 /// Sign out of the current session.
-#[utoipa::path(post, path = "/api/v1/auth/logout", tag = "auth", responses((status = 204)))]
+#[utoipa::path(post, path = "/api/v1/auth/logout", operation_id = "logout", tag = "auth", responses((status = 204)))]
 pub async fn destroy(auth: Auth<User>) -> laravel::Result<NoContent> {
     auth.logout().await?;
 

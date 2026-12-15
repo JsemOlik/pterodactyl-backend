@@ -24,7 +24,7 @@ pub struct Checkpoint {
 /// Finish signing in with a TOTP code or a recovery code, after `/api/v1/auth/login` asked for one.
 #[utoipa::path(
     post,
-    path = "/api/v1/auth/login/checkpoint",
+    path = "/api/v1/auth/login/checkpoint", operation_id = "loginCheckpoint",
     tag = "auth",
     request_body = Checkpoint,
     responses(

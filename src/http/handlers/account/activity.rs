@@ -66,7 +66,7 @@ pub struct ActivityFilters {
 /// The account's activity: sign-ins, security changes, and keys, newest first.
 #[utoipa::path(
     get,
-    path = "/api/v1/account/activity",
+    path = "/api/v1/account/activity", operation_id = "listAccountActivity",
     tag = "account",
     params(
         ("page" = Option<u64>, Query, description = "Page number, from 1"),

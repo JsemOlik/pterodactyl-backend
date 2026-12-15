@@ -45,7 +45,7 @@ impl From<&User> for AccountResource {
 
 #[utoipa::path(
     get,
-    path = "/api/v1/account",
+    path = "/api/v1/account", operation_id = "getAccount",
     tag = "account",
     responses((status = 200, body = AccountResource), (status = 401, description = "Not signed in"))
 )]

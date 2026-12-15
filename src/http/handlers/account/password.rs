@@ -25,7 +25,7 @@ pub struct UpdatePassword {
 /// Change the account's password. Signs out every other session; this one stays signed in.
 #[utoipa::path(
     put,
-    path = "/api/v1/account/password",
+    path = "/api/v1/account/password", operation_id = "updatePassword",
     tag = "account",
     request_body = UpdatePassword,
     responses((status = 204), (status = 422, description = "Wrong current password, or a weak new one"))
