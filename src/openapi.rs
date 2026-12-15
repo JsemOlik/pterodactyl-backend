@@ -22,6 +22,9 @@ use crate::http::handlers;
         handlers::account::email::update,
         handlers::account::password::update,
         handlers::account::activity::index,
+        handlers::account::ssh_keys::index,
+        handlers::account::ssh_keys::store,
+        handlers::account::ssh_keys::destroy,
     )
 )]
 pub struct ApiDoc;
