@@ -47,6 +47,22 @@ use crate::http::handlers;
         handlers::admin::nodes::allocations::destroy,
         handlers::admin::nodes::allocations::batch::destroy,
         handlers::admin::nodes::allocations::ips::index,
+        handlers::admin::tags::index,
+        handlers::admin::tags::store,
+        handlers::admin::tags::update,
+        handlers::admin::tags::destroy,
+        handlers::admin::eggs::index,
+        handlers::admin::eggs::store,
+        handlers::admin::eggs::show,
+        handlers::admin::eggs::update,
+        handlers::admin::eggs::destroy,
+        handlers::admin::eggs::import::store,
+        handlers::admin::eggs::import::update,
+        handlers::admin::eggs::export::show,
+        handlers::admin::eggs::variables::store,
+        handlers::admin::eggs::variables::update,
+        handlers::admin::eggs::variables::destroy,
+        handlers::admin::eggs::variable_order::update,
     )
 )]
 pub struct ApiDoc;

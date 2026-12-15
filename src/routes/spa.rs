@@ -64,6 +64,24 @@ pub fn routes(route: &mut Router) {
                     admin::nodes::allocations::destroy,
                 );
 
+                route.get("/tags", admin::tags::index);
+                route.post("/tags", admin::tags::store);
+                route.put("/tags/{tag}", admin::tags::update);
+                route.delete("/tags/{tag}", admin::tags::destroy);
+
+                route.get("/eggs", admin::eggs::index);
+                route.post("/eggs", admin::eggs::store);
+                route.post("/eggs/import", admin::eggs::import::store);
+                route.get("/eggs/{egg}", admin::eggs::show);
+                route.put("/eggs/{egg}", admin::eggs::update);
+                route.delete("/eggs/{egg}", admin::eggs::destroy);
+                route.put("/eggs/{egg}/import", admin::eggs::import::update);
+                route.get("/eggs/{egg}/export", admin::eggs::export::show);
+                route.post("/eggs/{egg}/variables", admin::eggs::variables::store);
+                route.put("/eggs/{egg}/variables/order", admin::eggs::variable_order::update);
+                route.put("/eggs/{egg}/variables/{egg_variable}", admin::eggs::variables::update);
+                route.delete("/eggs/{egg}/variables/{egg_variable}", admin::eggs::variables::destroy);
+
                 // Both hand out or replace the node's secret token.
                 route.middleware(session_only).group(|route| {
                     route.get("/nodes/{node}/configuration", admin::nodes::configuration::show);
