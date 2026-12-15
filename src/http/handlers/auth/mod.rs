@@ -1,4 +1,5 @@
 pub mod checkpoint;
+pub mod password;
 pub mod session;
 
 use laravel::http::Request;

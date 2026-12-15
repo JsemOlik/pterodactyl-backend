@@ -13,6 +13,8 @@ use crate::http::handlers;
         handlers::auth::session::store,
         handlers::auth::session::destroy,
         handlers::auth::checkpoint::store,
+        handlers::auth::password::store,
+        handlers::auth::password::update,
         handlers::account::show,
         handlers::account::two_factor::store,
         handlers::account::two_factor::update,

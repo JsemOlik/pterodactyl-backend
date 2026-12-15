@@ -12,6 +12,8 @@ pub fn routes(route: &mut Router) {
 
         route.post("/auth/login", auth::session::store);
         route.post("/auth/login/checkpoint", auth::checkpoint::store);
+        route.post("/auth/password/forgot", auth::password::store);
+        route.post("/auth/password/reset", auth::password::update);
 
         route.middleware(Authenticate).group(|route| {
             route.post("/auth/logout", auth::session::destroy);
