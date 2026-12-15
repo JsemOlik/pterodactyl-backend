@@ -1832,38 +1832,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "inertia-laravel-rust"
-version = "0.1.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1841756bd70b60b62797851c51064fd07604bdddc2d9a73dd81df600915ed803"
-dependencies = [
- "axum",
- "futures-util",
- "http",
- "http-body",
- "indexmap",
- "inertia-laravel-rust-macros",
- "jiff 1.1.1",
- "reqwest",
- "serde",
- "serde_json",
- "tower-layer",
- "tower-service",
- "tracing",
-]
-
-[[package]]
-name = "inertia-laravel-rust-macros"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8439b71c57856c8b250f35070b4a6a2fea830ab8acf49cde0edbdc4572525f9e"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
 name = "infer"
 version = "0.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2122,7 +2090,6 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
- "inertia-laravel-rust",
  "inventory",
  "jiff 1.1.1",
  "laravel-rust-cache",
@@ -2307,7 +2274,6 @@ dependencies = [
  "getrandom 0.4.4",
  "hex",
  "http",
- "inertia-laravel-rust",
  "inventory",
  "jiff 1.1.1",
  "laravel-rust-core",
@@ -2354,7 +2320,6 @@ dependencies = [
  "futures-util",
  "hex",
  "hmac",
- "inertia-laravel-rust",
  "inventory",
  "laravel-rust-core",
  "laravel-rust-database",
@@ -2412,7 +2377,6 @@ dependencies = [
  "http-body-util",
  "idna",
  "indexmap",
- "inertia-laravel-rust",
  "infer",
  "inventory",
  "ipnet",
@@ -3176,6 +3140,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
+ "utoipa",
 ]
 
 [[package]]
@@ -3346,8 +3311,6 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "rustls-platform-verifier",
- "serde",
- "serde_json",
  "sync_wrapper",
  "tokio",
  "tokio-rustls",
@@ -4332,6 +4295,29 @@ name = "utf_types"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
+
+[[package]]
+name = "utoipa"
+version = "6.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8765fe27aeff71012a3f90fa474cf1df863a7d0dd81ed25de4e63fff2544994f"
+dependencies = [
+ "indexmap",
+ "serde",
+ "serde_json",
+ "utoipa-gen",
+]
+
+[[package]]
+name = "utoipa-gen"
+version = "6.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d935f1c83fdf8b88f09bbe050d0cea78ea4afee6d7b0317403228c1200b2c8ab"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
 
 [[package]]
 name = "uuid"
