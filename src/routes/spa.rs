@@ -72,6 +72,9 @@ pub fn routes(route: &mut Router) {
                 route.get("/eggs", admin::eggs::index);
                 route.post("/eggs", admin::eggs::store);
                 route.post("/eggs/import", admin::eggs::import::store);
+                route.get("/eggs/catalog", admin::eggs::catalog::index);
+                route.post("/eggs/catalog/refresh", admin::eggs::catalog::refresh);
+                route.post("/eggs/catalog/import", admin::eggs::catalog::import);
                 route.get("/eggs/{egg}", admin::eggs::show);
                 route.put("/eggs/{egg}", admin::eggs::update);
                 route.delete("/eggs/{egg}", admin::eggs::destroy);

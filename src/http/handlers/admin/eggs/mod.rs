@@ -12,6 +12,7 @@ use utoipa::ToSchema;
 use crate::models::{DockerImage, Egg, EggKind, EggVariable, Tag};
 use crate::openapi::Page;
 
+pub mod catalog;
 pub mod export;
 pub mod import;
 pub mod variable_order;
