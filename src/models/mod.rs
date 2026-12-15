@@ -1,6 +1,7 @@
 mod activity_log;
 mod allocation;
 mod api_key;
+mod deploy_key;
 mod egg;
 mod egg_variable;
 mod location;
@@ -14,6 +15,7 @@ mod user;
 pub use activity_log::{ActivityLog, ActivityLogSubject};
 pub use allocation::{Allocation, AllocationFactory, ExpandError, MAX_ALLOCATIONS};
 pub use api_key::{ApiKey, NewToken, parse_range};
+pub use deploy_key::DeployKey;
 pub use egg::{DockerImage, Egg, EggFactory, EggKind};
 pub use egg_variable::{EggVariable, EggVariableFactory, RESERVED_VARIABLES};
 pub use location::{Location, LocationFactory};

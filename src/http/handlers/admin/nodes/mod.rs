@@ -15,6 +15,7 @@ use crate::wings;
 
 pub mod allocations;
 pub mod configuration;
+pub mod deploy_key;
 pub mod system_information;
 pub mod token;
 
