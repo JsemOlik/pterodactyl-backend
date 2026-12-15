@@ -1,8 +1,10 @@
+use laravel::config::mail::MailerConfig;
 use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, model};
 
 use crate::models::User;
 use crate::routes;
+use crate::smtp::{SmtpConfig, SmtpTransport};
 
 laravel::db::migrations!(fn migrations = "database/migrations");
 
@@ -18,6 +20,14 @@ pub fn configure() -> ApplicationBuilder {
                 .web(routes::spa::routes)
                 .api(routes::remote::routes)
                 .health("/up");
+        })
+        .with_config(|config, _| {
+            config.mail.add_mailer("smtp", MailerConfig::custom("smtp"));
+        })
+        .with_services(|app| {
+            app.mail().extend("smtp", async |app, _mailer| {
+                SmtpTransport::new(app.config().section::<SmtpConfig>())
+            });
         })
 }
 
