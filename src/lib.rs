@@ -7,6 +7,7 @@ pub mod openapi;
 pub mod routes;
 #[path = "../database/seeders/mod.rs"]
 pub mod seeders;
+pub mod smtp;
 pub mod testing;
 pub mod two_factor;
 

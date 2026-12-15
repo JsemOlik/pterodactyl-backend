@@ -1,6 +1,7 @@
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::crypt::Encrypted;
 use laravel::hash::PasswordHash;
+use laravel::mail::Address;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -40,6 +41,12 @@ impl User {
         let login = login.trim().to_lowercase();
 
         Self::first_where(Self::username.eq(&login) | Self::email.eq(&login)).await
+    }
+}
+
+impl From<&User> for Address {
+    fn from(user: &User) -> Self {
+        Address::new(&user.email).with_name(&user.name)
     }
 }
 
