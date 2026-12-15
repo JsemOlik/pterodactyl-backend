@@ -63,6 +63,13 @@ use crate::http::handlers;
         handlers::admin::eggs::variables::update,
         handlers::admin::eggs::variables::destroy,
         handlers::admin::eggs::variable_order::update,
+        handlers::admin::mounts::index,
+        handlers::admin::mounts::store,
+        handlers::admin::mounts::show,
+        handlers::admin::mounts::update,
+        handlers::admin::mounts::destroy,
+        handlers::admin::mounts::eggs::update,
+        handlers::admin::mounts::nodes::update,
     )
 )]
 pub struct ApiDoc;

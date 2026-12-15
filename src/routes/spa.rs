@@ -82,6 +82,14 @@ pub fn routes(route: &mut Router) {
                 route.put("/eggs/{egg}/variables/{egg_variable}", admin::eggs::variables::update);
                 route.delete("/eggs/{egg}/variables/{egg_variable}", admin::eggs::variables::destroy);
 
+                route.get("/mounts", admin::mounts::index);
+                route.post("/mounts", admin::mounts::store);
+                route.get("/mounts/{mount}", admin::mounts::show);
+                route.put("/mounts/{mount}", admin::mounts::update);
+                route.delete("/mounts/{mount}", admin::mounts::destroy);
+                route.put("/mounts/{mount}/eggs", admin::mounts::eggs::update);
+                route.put("/mounts/{mount}/nodes", admin::mounts::nodes::update);
+
                 // Both hand out or replace the node's secret token.
                 route.middleware(session_only).group(|route| {
                     route.get("/nodes/{node}/configuration", admin::nodes::configuration::show);

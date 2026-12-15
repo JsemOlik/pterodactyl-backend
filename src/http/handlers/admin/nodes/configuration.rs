@@ -19,7 +19,7 @@ pub struct NodeConfigurationResource {
     responses((status = 200, body = NodeConfigurationResource), (status = 404))
 )]
 pub async fn show(node: Node) -> laravel::Result<Json<NodeConfigurationResource>> {
-    let configuration = node.configuration(&laravel::config().app.url);
+    let configuration = node.configuration(&laravel::config().app.url).await?;
     let yaml = serde_norway::to_string(&configuration).map_err(|error| laravel::Error::new(500, error))?;
 
     Ok(Json(NodeConfigurationResource { yaml }))

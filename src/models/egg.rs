@@ -6,7 +6,7 @@ use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::models::{EggVariable, Tag};
+use crate::models::{EggVariable, Mount, Tag};
 
 /// What an egg runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum, ToSchema)]
@@ -60,6 +60,8 @@ pub struct Egg {
     pub variables: HasMany<EggVariable>,
     #[belongs_to_many]
     pub tags: BelongsToMany<Tag>,
+    #[belongs_to_many]
+    pub mounts: BelongsToMany<Mount>,
 }
 
 #[factory(Egg)]
