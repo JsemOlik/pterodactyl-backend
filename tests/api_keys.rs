@@ -202,7 +202,10 @@ async fn bearer_requests_do_not_start_a_session(app: Application) -> laravel::Re
     let user = User::factory().create().await?;
     let token = create_key(&app, &user, json!({ "description": "CI" })).await;
 
-    let response = app.get("/api/v1/account").header("authorization", format!("Bearer {token}")).await;
+    let response = app
+        .get("/api/v1/account")
+        .header("authorization", format!("Bearer {token}"))
+        .await;
     response.assert_ok();
     assert!(
         response.headers().get_all("set-cookie").iter().next().is_none(),
