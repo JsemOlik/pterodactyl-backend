@@ -1,0 +1,176 @@
+use laravel::crypt::Encrypted;
+use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use laravel::time::Timestamp;
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+use crate::models::Location;
+
+pub const DEFAULT_DAEMON_BASE: &str = "/var/lib/pterodactyl/volumes";
+const TOKEN_ID_LENGTH: usize = 16;
+const TOKEN_LENGTH: usize = 64;
+
+/// How the panel and browsers reach Wings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Scheme {
+    Http,
+    Https,
+}
+
+/// A machine running Wings.
+#[model]
+pub struct Node {
+    pub id: u64,
+    pub uuid: Uuid,
+    pub location_id: u64,
+    pub name: String,
+    pub description: Option<String>,
+    /// Whether automatic deployment may place servers here.
+    #[default]
+    pub public: bool,
+    pub fqdn: String,
+    #[default]
+    pub scheme: Scheme,
+    /// Wings sits behind a proxy that terminates TLS, so it serves plain HTTP itself.
+    #[default]
+    pub behind_proxy: bool,
+    #[default]
+    pub maintenance_mode: bool,
+    pub memory: u64,
+    #[default]
+    pub memory_overallocate: i32,
+    pub disk: u64,
+    #[default]
+    pub disk_overallocate: i32,
+    #[default]
+    pub upload_size: i32,
+    pub daemon_token_id: String,
+    #[serde(skip)]
+    pub daemon_token: Encrypted<String>,
+    #[default]
+    pub daemon_listen: i32,
+    #[default]
+    pub daemon_sftp: i32,
+    #[default]
+    pub daemon_base: String,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+
+    #[belongs_to]
+    pub location: BelongsTo<Location>,
+}
+
+/// A fresh `(token_id, token)` pair for Wings.
+pub fn daemon_token() -> (String, String) {
+    (
+        laravel::str::random(TOKEN_ID_LENGTH),
+        laravel::str::random(TOKEN_LENGTH),
+    )
+}
+
+impl Node {
+    /// Where the panel reaches Wings' HTTP API, like `https://node1.example.com:8080`.
+    pub fn connection_address(&self) -> String {
+        let scheme = match self.scheme {
+            Scheme::Http => "http",
+            Scheme::Https => "https",
+        };
+
+        format!("{scheme}://{}:{}", self.fqdn, self.daemon_listen)
+    }
+
+    /// The node's part of Wings' `config.yml`. Wings keeps every other setting it already has.
+    pub fn configuration(&self, panel_url: &str) -> Configuration {
+        let fqdn = self.fqdn.to_lowercase();
+
+        Configuration {
+            debug: false,
+            uuid: self.uuid,
+            token_id: self.daemon_token_id.clone(),
+            token: self.daemon_token.to_string(),
+            api: ApiConfiguration {
+                host: "0.0.0.0".into(),
+                port: self.daemon_listen,
+                ssl: SslConfiguration {
+                    enabled: !self.behind_proxy && self.scheme == Scheme::Https,
+                    cert: format!("/etc/letsencrypt/live/{fqdn}/fullchain.pem"),
+                    key: format!("/etc/letsencrypt/live/{fqdn}/privkey.pem"),
+                },
+                upload_limit: self.upload_size,
+            },
+            system: SystemConfiguration {
+                data: self.daemon_base.clone(),
+                sftp: SftpConfiguration {
+                    bind_port: self.daemon_sftp,
+                },
+            },
+            allowed_mounts: Vec::new(),
+            remote: panel_url.trim_end_matches('/').to_owned(),
+        }
+    }
+}
+
+/// The settings the panel owns in Wings' `config.yml`, in Wings' own key names.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct Configuration {
+    pub debug: bool,
+    #[schema(value_type = String, format = Uuid)]
+    pub uuid: Uuid,
+    pub token_id: String,
+    pub token: String,
+    pub api: ApiConfiguration,
+    pub system: SystemConfiguration,
+    pub allowed_mounts: Vec<String>,
+    /// The panel's URL, which Wings calls back on.
+    pub remote: String,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ApiConfiguration {
+    pub host: String,
+    pub port: i32,
+    pub ssl: SslConfiguration,
+    /// Megabytes.
+    pub upload_limit: i32,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct SslConfiguration {
+    pub enabled: bool,
+    pub cert: String,
+    pub key: String,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct SystemConfiguration {
+    pub data: String,
+    pub sftp: SftpConfiguration,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct SftpConfiguration {
+    pub bind_port: i32,
+}
+
+#[factory(Node)]
+pub struct NodeFactory;
+
+impl NodeFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Node> {
+        let (token_id, token) = daemon_token();
+
+        create!(Node {
+            uuid: laravel::str::uuid(),
+            location: Location::factory(),
+            name: format!("node-{}", fake.unique().number(1..=1_000_000)),
+            fqdn: format!("node{}.example.com", fake.unique().number(1..=1_000_000)),
+            memory: 16_384u64,
+            disk: 102_400u64,
+            daemon_token_id: token_id,
+            daemon_token: token,
+        })
+    }
+}
