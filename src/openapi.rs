@@ -1,4 +1,4 @@
-use utoipa::OpenApi;
+use utoipa::{OpenApi, ToSchema};
 
 use crate::http::handlers;
 
@@ -19,10 +19,29 @@ use crate::http::handlers;
         handlers::account::two_factor::store,
         handlers::account::two_factor::update,
         handlers::account::two_factor::destroy,
+        handlers::account::email::update,
+        handlers::account::password::update,
+        handlers::account::activity::index,
     )
 )]
 pub struct ApiDoc;
 
 pub fn document() -> utoipa::openapi::OpenApi {
     ApiDoc::openapi()
+}
+
+/// How a paginated list is serialized. Only describes the shape for the document; handlers return
+/// `laravel::pagination::Paginator`.
+#[derive(ToSchema)]
+#[allow(dead_code)]
+pub struct Page<T> {
+    data: Vec<T>,
+    current_page: u64,
+    last_page: u64,
+    per_page: u64,
+    total: u64,
+    from: Option<u64>,
+    to: Option<u64>,
+    next_page_url: Option<String>,
+    prev_page_url: Option<String>,
 }

@@ -115,6 +115,12 @@ async fn recovery_codes_work_once(app: Application) -> laravel::Result<()> {
         .assert_ok()
         .assert_authenticated_as(&user);
 
+    app.get("/api/v1/account/activity")
+        .acting_as(&user)
+        .await
+        .assert_json_path("data.0.event", json!("auth:checkpoint"))
+        .assert_json_path("data.0.properties.method", json!("recovery_code"));
+
     let second = begin_login(&app, &user).await;
     app.post("/api/v1/auth/login/checkpoint")
         .with_cookies_from(&second)
