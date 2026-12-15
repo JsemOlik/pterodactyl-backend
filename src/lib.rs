@@ -5,6 +5,7 @@ mod console;
 pub mod http;
 pub mod models;
 pub mod openapi;
+pub mod ptdl;
 pub mod routes;
 #[path = "../database/seeders/mod.rs"]
 pub mod seeders;
