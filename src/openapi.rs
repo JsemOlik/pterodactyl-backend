@@ -12,7 +12,11 @@ use crate::http::handlers;
         handlers::openapi::show,
         handlers::auth::session::store,
         handlers::auth::session::destroy,
+        handlers::auth::checkpoint::store,
         handlers::account::show,
+        handlers::account::two_factor::store,
+        handlers::account::two_factor::update,
+        handlers::account::two_factor::destroy,
     )
 )]
 pub struct ApiDoc;

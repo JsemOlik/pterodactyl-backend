@@ -7,6 +7,8 @@ use utoipa::ToSchema;
 
 use crate::models::User;
 
+pub mod two_factor;
+
 /// The signed-in user, as they see themselves.
 #[derive(Serialize, ToSchema)]
 pub struct AccountResource {
@@ -16,6 +18,7 @@ pub struct AccountResource {
     pub name: String,
     pub language: String,
     pub root_admin: bool,
+    pub two_factor_enabled: bool,
     #[schema(value_type = String, format = DateTime)]
     pub created_at: Timestamp,
 }
@@ -29,6 +32,7 @@ impl From<&User> for AccountResource {
             name: user.name.clone(),
             language: user.language.clone(),
             root_admin: user.root_admin,
+            two_factor_enabled: user.has_two_factor(),
             created_at: user.created_at,
         }
     }

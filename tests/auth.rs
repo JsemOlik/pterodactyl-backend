@@ -10,8 +10,9 @@ async fn users_can_sign_in_with_their_username(app: Application) -> laravel::Res
         .json(json!({ "user": user.username, "password": "password" }))
         .await
         .assert_ok()
-        .assert_json_path("uuid", json!(user.uuid))
-        .assert_json_path("username", json!(user.username))
+        .assert_json_path("two_factor_required", json!(false))
+        .assert_json_path("account.uuid", json!(user.uuid))
+        .assert_json_path("account.username", json!(user.username))
         .assert_authenticated_as(&user);
 
     Ok(())
