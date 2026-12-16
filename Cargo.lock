@@ -3404,6 +3404,7 @@ dependencies = [
  "laravel-rust",
  "lettre",
  "mimalloc",
+ "regex",
  "serde",
  "serde_json",
  "serde_norway",

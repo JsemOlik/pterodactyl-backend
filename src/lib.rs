@@ -13,6 +13,7 @@ pub mod seeders;
 pub mod smtp;
 pub mod testing;
 pub mod two_factor;
+pub mod variable_rules;
 pub mod wings;
 
 pub use app::{configure, create};
