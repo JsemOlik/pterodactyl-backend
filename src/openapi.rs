@@ -78,6 +78,7 @@ use crate::http::handlers;
         handlers::servers::startup::update,
         handlers::servers::image::update,
         handlers::servers::reinstall::store,
+        handlers::servers::activity::index,
         handlers::servers::allocations::index,
         handlers::servers::allocations::store,
         handlers::servers::allocations::update,

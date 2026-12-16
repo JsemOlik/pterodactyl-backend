@@ -14,6 +14,7 @@ use crate::http::server_access::{ClientServer, ServerAccess};
 use crate::models::{Egg, Server, ServerStatus};
 use crate::openapi::Page;
 
+pub mod activity;
 pub mod allocations;
 pub mod command;
 pub mod files;
