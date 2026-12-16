@@ -85,6 +85,11 @@ pub fn routes(route: &mut Router) {
                 route.put("/eggs/{egg}/variables/{egg_variable}", admin::eggs::variables::update);
                 route.delete("/eggs/{egg}/variables/{egg_variable}", admin::eggs::variables::destroy);
 
+                route.get("/servers", admin::servers::index);
+                route.post("/servers", admin::servers::store);
+                route.get("/servers/{server}", admin::servers::show);
+                route.delete("/servers/{server}", admin::servers::destroy);
+
                 route.get("/mounts", admin::mounts::index);
                 route.post("/mounts", admin::mounts::store);
                 route.get("/mounts/{mount}", admin::mounts::show);
