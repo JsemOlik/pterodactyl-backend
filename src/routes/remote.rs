@@ -16,6 +16,8 @@ pub fn routes(route: &mut Router) {
             route.get("/servers/{uuid}", remote::servers::show);
             route.get("/servers/{uuid}/install", remote::server_install::show);
             route.post("/servers/{uuid}/install", remote::server_install::store);
+            route.post("/sftp/auth", remote::sftp_auth::store);
+            route.post("/activity", remote::activity::store);
         });
 
     route
