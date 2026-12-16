@@ -3,7 +3,7 @@ use std::net::IpAddr;
 
 use laravel::db;
 use laravel::http::NoContent;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::pagination::Paginator;
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -16,6 +16,11 @@ use crate::models::{Allocation, Egg, Location, Node, Server, ServerStatus, Serve
 use crate::openapi::Page;
 use crate::variable_rules::resolve_environment;
 use crate::wings;
+
+pub mod build;
+pub mod reinstall;
+pub mod startup;
+pub mod suspension;
 
 #[derive(Serialize, ToSchema)]
 pub struct ServerOwner {
@@ -475,14 +480,7 @@ pub async fn store(Valid(input): Valid<StoreServer>) -> laravel::Result<(StatusC
             invalid!(allocation_id => "Another server just took one of these allocations. Pick again.");
         }
 
-        for (variable_id, value) in &values {
-            create!(ServerVariable {
-                server_id: server.id,
-                variable_id: *variable_id,
-                value,
-            })
-            .await?;
-        }
+        save_variables(server.id, &values).await?;
 
         Ok(server)
     })
@@ -501,6 +499,24 @@ pub async fn store(Valid(input): Valid<StoreServer>) -> laravel::Result<(StatusC
     Ok((StatusCode::CREATED, Json(find(server.id).await?)))
 }
 
+/// Replaces the server's variable values.
+async fn save_variables(server_id: u64, values: &[(u64, String)]) -> laravel::Result<()> {
+    ServerVariable::query()
+        .filter(ServerVariable::server_id.eq(server_id))
+        .delete()
+        .await?;
+    for (variable_id, value) in values {
+        create!(ServerVariable {
+            server_id,
+            variable_id: *variable_id,
+            value,
+        })
+        .await?;
+    }
+
+    Ok(())
+}
+
 /// The primary allocation and any additional ones, which must be free and on the same node.
 async fn allocations_for(input: &StoreServer) -> laravel::Result<(Allocation, Vec<Allocation>)> {
     let primary = match (input.allocation_id, &input.deployment) {
@@ -515,22 +531,35 @@ async fn allocations_for(input: &StoreServer) -> laravel::Result<(Allocation, Ve
         (None, None) => invalid!(allocation_id => "Pick an allocation, or let the panel deploy the server."),
     };
 
-    let mut additional = Vec::new();
-    for (index, id) in input.additional_allocation_ids.iter().enumerate() {
-        if *id == primary.id {
+    let additional = free_allocations(
+        "additional_allocation_ids",
+        &input.additional_allocation_ids,
+        primary.node_id,
+        &[primary.id],
+    )
+    .await?;
+
+    Ok((primary, additional))
+}
+
+/// The allocations `ids` names, which must be free and on `node_id`. Ids in `skip` are left out.
+async fn free_allocations(field: &str, ids: &[u64], node_id: u64, skip: &[u64]) -> laravel::Result<Vec<Allocation>> {
+    let mut allocations = Vec::new();
+    for (index, id) in ids.iter().enumerate() {
+        if skip.contains(id) || allocations.iter().any(|a: &Allocation| a.id == *id) {
             continue;
         }
         let allocation = Allocation::find_or_fail(*id).await?;
-        if allocation.node_id != primary.node_id {
-            invalid!(format!("additional_allocation_ids.{index}") => "This allocation is on another node.");
+        if allocation.node_id != node_id {
+            invalid!(format!("{field}.{index}") => "This allocation is on another node.");
         }
         if allocation.server_id.is_some() {
-            invalid!(format!("additional_allocation_ids.{index}") => "Another server uses this allocation.");
+            invalid!(format!("{field}.{index}") => "Another server uses this allocation.");
         }
-        additional.push(allocation);
+        allocations.push(allocation);
     }
 
-    Ok((primary, additional))
+    Ok(allocations)
 }
 
 /// A free allocation on a random node with room for the server.
@@ -553,6 +582,79 @@ async fn deploy(memory: u64, disk: u64, location_ids: &[u64]) -> laravel::Result
         Some(allocation) => Ok(allocation),
         None => invalid!("deployment.location_ids" => "The nodes with room have no free allocations."),
     }
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+#[derive(ToSchema)]
+pub struct UpdateDetails {
+    #[validate(required, max_length(191))]
+    name: String,
+    #[validate(max_length(2000))]
+    description: Option<String>,
+    /// An id from another system, like a billing panel.
+    #[validate(max_length(191))]
+    external_id: Option<String>,
+    #[validate(required, exists(User::id))]
+    owner_id: u64,
+}
+
+/// What Wings knows about a change it was sent.
+#[derive(Serialize, ToSchema)]
+pub struct UpdatedServer {
+    pub server: ServerResource,
+    /// `false` when Wings couldn't be reached. The change is saved either way, and Wings picks it up the next
+    /// time the server starts.
+    pub wings_synced: bool,
+}
+
+/// Change a server's name, description, external id, or owner.
+#[utoipa::path(
+    patch,
+    path = "/api/v1/admin/servers/{server}", operation_id = "updateServerDetails",
+    tag = "admin",
+    params(("server" = u64, Path)),
+    request_body = UpdateDetails,
+    responses((status = 200, body = UpdatedServer), (status = 404), (status = 422))
+)]
+pub async fn update(mut server: Server, Valid(input): Valid<UpdateDetails>) -> laravel::Result<Json<UpdatedServer>> {
+    let external_id = input.external_id.filter(|id| !id.trim().is_empty());
+    if let Some(id) = &external_id
+        && Server::query()
+            .filter(Server::external_id.eq(id) & Server::id.ne(server.id))
+            .exists()
+            .await?
+    {
+        invalid!(external_id => "The external id has already been taken.");
+    }
+
+    update!(server {
+        name: input.name.trim(),
+        description: input.description.unwrap_or_default(),
+        external_id,
+        owner_id: input.owner_id,
+    })
+    .await?;
+
+    Ok(Json(synced(server.id).await?))
+}
+
+/// Has Wings fetch the server's new configuration, then returns the server.
+async fn synced(id: u64) -> laravel::Result<UpdatedServer> {
+    let server = Server::find_or_fail(id).await?;
+    let node = Node::find_or_fail(server.node_id).await?;
+    let wings_synced = match wings::sync_server(&node, &server).await {
+        Ok(()) => true,
+        Err(error) => {
+            tracing::warn!(server = id, %error, "couldn't sync the server with Wings");
+            false
+        }
+    };
+
+    Ok(UpdatedServer {
+        server: find(id).await?,
+        wings_synced,
+    })
 }
 
 #[laravel::query]
