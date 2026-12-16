@@ -13,6 +13,7 @@ use crate::models::{Allocation, Server};
 use crate::permissions::Permission;
 
 #[derive(Serialize, ToSchema)]
+#[schema(as = MyServerAllocation)]
 pub struct ServerAllocation {
     pub id: u64,
     #[schema(value_type = String)]
@@ -121,6 +122,7 @@ pub async fn store(access: ClientServer, request: Request) -> laravel::Result<(S
 #[laravel::input]
 #[validate(authenticated)]
 #[derive(ToSchema)]
+#[schema(as = UpdateMyServerAllocation)]
 pub struct UpdateAllocation {
     /// Left as they are when not sent; empty clears them.
     #[validate(max_length(255))]

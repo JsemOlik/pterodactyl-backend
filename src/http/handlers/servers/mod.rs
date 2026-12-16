@@ -61,6 +61,7 @@ pub struct PrimaryAllocation {
 
 /// A server, as its owner (or a root admin) sees it.
 #[derive(Serialize, ToSchema)]
+#[schema(as = MyServer)]
 pub struct ServerResource {
     #[schema(value_type = String, format = Uuid)]
     pub uuid: Uuid,
