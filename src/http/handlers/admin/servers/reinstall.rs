@@ -1,9 +1,7 @@
-use laravel::model::update;
 use laravel::prelude::*;
 
 use super::{ServerResource, find};
 use crate::models::{Node, Server, ServerStatus};
-use crate::wings;
 
 /// Run the egg's install script again. The server's files are kept.
 #[utoipa::path(
@@ -31,20 +29,7 @@ pub async fn store(mut server: Server) -> laravel::Result<(StatusCode, Json<Serv
     }
 
     let node = Node::find_or_fail(server.node_id).await?;
-    let previous = server.status;
-    update!(server {
-        status: Some(ServerStatus::Installing)
-    })
-    .await?;
-
-    if let Err(error) = wings::reinstall_server(&node, &server).await {
-        tracing::warn!(server = server.id, %error, "Wings couldn't reinstall the server");
-        update!(server { status: previous }).await?;
-        return Err(laravel::abort_with(
-            502,
-            format!("Couldn't reach Wings on {}, so nothing changed.", node.name),
-        ));
-    }
+    server.reinstall(&node).await?;
 
     Ok((StatusCode::ACCEPTED, Json(find(server.id).await?)))
 }

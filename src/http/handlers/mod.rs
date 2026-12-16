@@ -5,3 +5,4 @@ pub mod auth;
 pub mod meta;
 pub mod openapi;
 pub mod remote;
+pub mod servers;
