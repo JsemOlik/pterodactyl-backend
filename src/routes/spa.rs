@@ -1,6 +1,6 @@
 use laravel::prelude::*;
 
-use crate::http::handlers::{account, admin, auth, meta, openapi};
+use crate::http::handlers::{account, admin, auth, meta, openapi, servers};
 use crate::http::middleware::{AuthenticateSessionOrKey, accept_json, root_admin, session_only};
 
 /// The API the SPA talks to. It lives in the `web` group so it gets the session and CSRF protection. Most of it also
@@ -33,6 +33,28 @@ pub fn routes(route: &mut Router) {
                 route.post("/account/api-keys", account::api_keys::store);
                 route.delete("/account/api-keys/{identifier}", account::api_keys::destroy);
             });
+
+            route.get("/servers", servers::index);
+            route.get("/servers/{server}", servers::show);
+            route.patch("/servers/{server}", servers::update);
+            route.get("/servers/{server}/websocket", servers::websocket::show);
+            route.get("/servers/{server}/resources", servers::resources::show);
+            route.post("/servers/{server}/power", servers::power::store);
+            route.post("/servers/{server}/command", servers::command::store);
+            route.get("/servers/{server}/startup", servers::startup::index);
+            route.put("/servers/{server}/startup/variable", servers::startup::update);
+            route.put("/servers/{server}/image", servers::image::update);
+            route.post("/servers/{server}/reinstall", servers::reinstall::store);
+            route.get("/servers/{server}/allocations", servers::allocations::index);
+            route.post("/servers/{server}/allocations", servers::allocations::store);
+            route.patch(
+                "/servers/{server}/allocations/{allocation}",
+                servers::allocations::update,
+            );
+            route.delete(
+                "/servers/{server}/allocations/{allocation}",
+                servers::allocations::destroy,
+            );
 
             route.prefix("/admin").middleware(root_admin).group(|route| {
                 route.get("/locations", admin::locations::index);
