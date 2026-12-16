@@ -14,6 +14,8 @@ pub fn routes(route: &mut Router) {
             route.get("/servers", remote::servers::index);
             route.post("/servers/reset", remote::servers_reset::store);
             route.get("/servers/{uuid}", remote::servers::show);
+            route.get("/servers/{uuid}/install", remote::server_install::show);
+            route.post("/servers/{uuid}/install", remote::server_install::store);
         });
 
     route

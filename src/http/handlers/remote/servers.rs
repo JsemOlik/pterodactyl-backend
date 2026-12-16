@@ -1,7 +1,11 @@
 use laravel::prelude::*;
 use serde::Serialize;
 
-use crate::models::Node;
+use laravel::str::Uuid;
+
+use crate::models::{Node, Server};
+use crate::wings;
+use crate::wings::server::RawServer;
 
 #[laravel::query]
 pub struct ServerPage {
@@ -11,14 +15,6 @@ pub struct ServerPage {
     #[default = 50]
     #[validate(min_value(1), max_value(500))]
     per_page: u64,
-}
-
-/// A server as Wings boots it.
-#[derive(Serialize)]
-pub struct RawServer {
-    pub uuid: String,
-    pub settings: serde_json::Value,
-    pub process_configuration: serde_json::Value,
 }
 
 /// Laravel's old pagination `meta`, which Wings reads to fetch the remaining pages.
@@ -53,20 +49,49 @@ pub struct ServerList {
 }
 
 /// The servers on the calling node, which Wings fetches when it boots.
-pub async fn index(Authenticated(_node): Authenticated<Node>, Query(query): Query<ServerPage>) -> Json<ServerList> {
+pub async fn index(
+    Authenticated(node): Authenticated<Node>,
+    Query(query): Query<ServerPage>,
+) -> laravel::Result<Json<ServerList>> {
     let page = query.page.max(1);
-    // Servers arrive in Phase 3; until then every node is empty.
-    let data: Vec<RawServer> = Vec::new();
+    let on_node = Server::query().filter(Server::node_id.eq(node.id));
+    let total = on_node.clone().count().await?;
+    let servers = on_node
+        .order_by(Server::id)
+        .for_page(page, query.per_page)
+        .get()
+        .await?;
+    let data = wings::server::load(servers).await?;
 
-    Json(ServerList {
-        meta: Meta::new(page, query.per_page, 0, data.len() as u64),
+    Ok(Json(ServerList {
+        meta: Meta::new(page, query.per_page, total, data.len() as u64),
         data,
-    })
+    }))
 }
 
-/// One server's configuration, which Wings fetches before starting it.
-pub async fn show(Authenticated(_node): Authenticated<Node>) -> laravel::Result<Json<RawServer>> {
-    Err(laravel::abort_with(404, "The server doesn't exist on this node."))
+/// One server's configuration, which Wings fetches before starting or installing it.
+pub async fn show(
+    Authenticated(node): Authenticated<Node>,
+    Params(uuid): Params<String>,
+) -> laravel::Result<Json<RawServer>> {
+    let server = find_on_node(&node, &uuid).await?;
+    let mut servers = wings::server::load(vec![server]).await?;
+
+    Ok(Json(servers.remove(0)))
+}
+
+/// The server with this UUID (or short id), which must be on the calling node.
+pub async fn find_on_node(node: &Node, uuid: &str) -> laravel::Result<Server> {
+    let server = match uuid.parse::<Uuid>() {
+        Ok(uuid) => Server::first_where(Server::uuid.eq(uuid)).await?,
+        Err(_) => Server::first_where(Server::short_id.eq(uuid)).await?,
+    };
+
+    match server {
+        Some(server) if server.node_id == node.id => Ok(server),
+        Some(_) => Err(laravel::abort_with(403, "This node doesn't run that server.")),
+        None => Err(laravel::abort_with(404, "The server doesn't exist.")),
+    }
 }
 
 #[cfg(test)]
