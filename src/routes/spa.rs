@@ -88,7 +88,13 @@ pub fn routes(route: &mut Router) {
                 route.get("/servers", admin::servers::index);
                 route.post("/servers", admin::servers::store);
                 route.get("/servers/{server}", admin::servers::show);
+                route.patch("/servers/{server}", admin::servers::update);
                 route.delete("/servers/{server}", admin::servers::destroy);
+                route.put("/servers/{server}/build", admin::servers::build::update);
+                route.put("/servers/{server}/startup", admin::servers::startup::update);
+                route.put("/servers/{server}/suspension", admin::servers::suspension::store);
+                route.delete("/servers/{server}/suspension", admin::servers::suspension::destroy);
+                route.post("/servers/{server}/reinstall", admin::servers::reinstall::store);
 
                 route.get("/mounts", admin::mounts::index);
                 route.post("/mounts", admin::mounts::store);
