@@ -4,3 +4,4 @@ pub mod mounts;
 pub mod nodes;
 pub mod servers;
 pub mod tags;
+pub mod users;
