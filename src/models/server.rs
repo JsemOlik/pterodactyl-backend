@@ -1,4 +1,4 @@
-use laravel::model::{BelongsTo, BelongsToMany, Faker, HasMany, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, BelongsToMany, Faker, HasMany, IntoCreate, create, factory, model, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -90,6 +90,27 @@ impl Server {
 
     pub fn is_installed(&self) -> bool {
         self.installed_at.is_some()
+    }
+
+    /// Runs the egg's install script again, keeping the server's files. When Wings can't be reached, the status is
+    /// put back and nothing changes.
+    pub async fn reinstall(&mut self, node: &Node) -> laravel::Result<()> {
+        let previous = self.status;
+        update!(self {
+            status: Some(ServerStatus::Installing)
+        })
+        .await?;
+
+        if let Err(error) = crate::wings::reinstall_server(node, self).await {
+            tracing::warn!(server = self.id, %error, "Wings couldn't reinstall the server");
+            update!(self { status: previous }).await?;
+            return Err(laravel::abort_with(
+                502,
+                format!("Couldn't reach Wings on {}, so nothing changed.", node.name),
+            ));
+        }
+
+        Ok(())
     }
 }
 

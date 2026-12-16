@@ -1,0 +1,61 @@
+//! Tokens the browser hands to Wings directly. They're HS256, signed with the node's daemon token.
+
+use jsonwebtoken::{EncodingKey, Header, encode};
+use laravel::str::Uuid;
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+
+use crate::models::{Node, User};
+
+#[derive(Serialize)]
+pub struct WebsocketClaims {
+    iss: String,
+    aud: Vec<String>,
+    jti: String,
+    iat: i64,
+    nbf: i64,
+    exp: i64,
+    unique_id: String,
+    scope: &'static str,
+    user_uuid: String,
+    server_uuid: String,
+    permissions: Vec<String>,
+}
+
+/// A websocket token for `user` on the server, valid for ten minutes.
+pub fn websocket(node: &Node, user: &User, server_uuid: Uuid, permissions: Vec<String>) -> laravel::Result<String> {
+    let now = laravel::now().timestamp().as_second();
+    // Wings rejects tokens issued at or before the moment it denied a user's tokens, or before it booted, and
+    // compares those nanosecond instants with our whole-second `iat`. Issuing a second ahead keeps a token made
+    // right after either event usable. Wings doesn't check `iat` against the clock.
+    let issued_at = now + 1;
+
+    let claims = WebsocketClaims {
+        iss: laravel::config().app.url.clone(),
+        aud: vec![node.connection_address()],
+        jti: jti(user, server_uuid),
+        iat: issued_at,
+        nbf: now - 300,
+        exp: now + 600,
+        unique_id: laravel::str::random(16),
+        scope: "websocket",
+        user_uuid: user.uuid.to_string(),
+        server_uuid: server_uuid.to_string(),
+        permissions,
+    };
+
+    sign(node, &claims)
+}
+
+/// The id Wings denies a user's websocket tokens for a server by. It stays the same for every token the user gets
+/// for that server, so one deny covers all of them.
+pub fn jti(user: &User, server_uuid: Uuid) -> String {
+    hex::encode(Sha256::digest(format!("{}:{server_uuid}", user.uuid)))
+}
+
+fn sign(node: &Node, claims: &impl Serialize) -> laravel::Result<String> {
+    let failed =
+        |error: jsonwebtoken::errors::Error| laravel::Error::msg(format!("couldn't sign a Wings token: {error}"));
+    let key = EncodingKey::from_secret(node.daemon_token.as_str().as_bytes()).map_err(failed)?;
+    encode(&Header::default(), claims, &key).map_err(failed)
+}

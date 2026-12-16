@@ -1,5 +1,6 @@
 //! Calls from the panel to a node's Wings API.
 
+pub mod jwt;
 pub mod server;
 
 use laravel::http::client::{self, PendingRequest};
@@ -75,4 +76,60 @@ pub async fn delete_server(node: &Node, server: &Server) -> Result<(), client::E
         Err(client::Error::Status(response)) if response.status() == 404 => Ok(()),
         result => result.map(|_| ()),
     }
+}
+
+/// What Wings reports about a server right now.
+#[derive(serde::Deserialize)]
+pub struct ServerDetails {
+    pub state: String,
+    pub is_suspended: bool,
+    pub utilization: Utilization,
+}
+
+#[derive(serde::Deserialize, Default)]
+pub struct Utilization {
+    #[serde(default)]
+    pub memory_bytes: u64,
+    #[serde(default)]
+    pub memory_limit_bytes: u64,
+    #[serde(default)]
+    pub cpu_absolute: f64,
+    #[serde(default)]
+    pub disk_bytes: i64,
+    #[serde(default)]
+    pub network: Network,
+    #[serde(default)]
+    pub uptime: i64,
+}
+
+#[derive(serde::Deserialize, Default)]
+pub struct Network {
+    #[serde(default)]
+    pub rx_bytes: u64,
+    #[serde(default)]
+    pub tx_bytes: u64,
+}
+
+pub async fn server_details(node: &Node, server: &Server) -> Result<ServerDetails, client::Error> {
+    wings(node).get(format!("/api/servers/{}", server.uuid)).await?.json()
+}
+
+/// Sends `action` (`start`, `stop`, `restart`, or `kill`). Wings answers before the action finishes.
+pub async fn power(node: &Node, server: &Server, action: &str) -> Result<(), client::Error> {
+    wings(node)
+        .post(format!("/api/servers/{}/power", server.uuid))
+        .json(serde_json::json!({ "action": action }))
+        .await?;
+
+    Ok(())
+}
+
+/// Types `command` into the server's console. Wings refuses with a 502 when the server isn't running.
+pub async fn send_command(node: &Node, server: &Server, command: &str) -> Result<(), client::Error> {
+    wings(node)
+        .post(format!("/api/servers/{}/commands", server.uuid))
+        .json(serde_json::json!({ "commands": [command] }))
+        .await?;
+
+    Ok(())
 }
