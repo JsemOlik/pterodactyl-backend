@@ -9,7 +9,7 @@ use serde::Serialize;
 use url::Host;
 use utoipa::ToSchema;
 
-use crate::models::{Location, Node, Scheme, daemon_token};
+use crate::models::{Location, Node, Scheme, Server, daemon_token};
 use crate::openapi::Page;
 use crate::wings;
 
@@ -269,9 +269,12 @@ pub async fn update(mut node: Node, Valid(mut input): Valid<NodeInput>) -> larav
     path = "/api/v1/admin/nodes/{node}", operation_id = "deleteNode",
     tag = "admin",
     params(("node" = u64, Path)),
-    responses((status = 204), (status = 404))
+    responses((status = 204), (status = 404), (status = 409, description = "Servers are on the node"))
 )]
 pub async fn destroy(node: Node) -> laravel::Result<NoContent> {
+    if Server::query().filter(Server::node_id.eq(node.id)).exists().await? {
+        return Err(laravel::abort_with(409, "Move or delete this node's servers first."));
+    }
     Node::query().filter(Node::id.eq(node.id)).delete().await?;
 
     Ok(NoContent)

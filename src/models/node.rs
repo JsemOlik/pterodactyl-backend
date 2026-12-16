@@ -6,7 +6,7 @@ use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::models::{Allocation, Location, Mount};
+use crate::models::{Allocation, Location, Mount, Server};
 
 pub const DEFAULT_DAEMON_BASE: &str = "/var/lib/pterodactyl/volumes";
 const TOKEN_ID_LENGTH: usize = 16;
@@ -63,8 +63,18 @@ pub struct Node {
     pub location: BelongsTo<Location>,
     #[has_many]
     pub allocations: HasMany<Allocation>,
+    #[has_many]
+    pub servers: HasMany<Server>,
     #[belongs_to_many]
     pub mounts: BelongsToMany<Mount>,
+}
+
+/// Whether `wanted` more fits in `capacity` plus `overallocate` percent of it. -1 means no limit.
+fn fits(capacity: u64, overallocate: i32, used: u64, wanted: u64) -> bool {
+    let Ok(percent) = u64::try_from(overallocate) else {
+        return true;
+    };
+    used.saturating_add(wanted) <= capacity.saturating_mul(100 + percent) / 100
 }
 
 /// A fresh `(token_id, token)` pair for Wings.
@@ -76,6 +86,30 @@ pub fn daemon_token() -> (String, String) {
 }
 
 impl Node {
+    /// Nodes automatic deployment may place a server of this size on: public, not in maintenance, in one of the
+    /// locations (any, when none are given), and with the memory and disk left for it.
+    pub async fn viable(memory: u64, disk: u64, location_ids: &[u64]) -> laravel::Result<Vec<Self>> {
+        let nodes = Self::query()
+            .filter(Self::public.eq(true) & Self::maintenance_mode.eq(false))
+            .when(!location_ids.is_empty(), |query| {
+                query.filter(Self::location_id.is_in(location_ids.to_vec()))
+            })
+            .with_sum(Self::servers, Server::memory)
+            .with_sum(Self::servers, Server::disk)
+            .get()
+            .await?;
+
+        Ok(nodes
+            .into_iter()
+            .filter(|node| {
+                let used_memory = u64::try_from(node.servers.sum(Server::memory)).unwrap_or(0);
+                let used_disk = u64::try_from(node.servers.sum(Server::disk)).unwrap_or(0);
+                fits(node.memory, node.memory_overallocate, used_memory, memory)
+                    && fits(node.disk, node.disk_overallocate, used_disk, disk)
+            })
+            .collect())
+    }
+
     /// Where the panel reaches Wings' HTTP API, like `https://node1.example.com:8080`.
     pub fn connection_address(&self) -> String {
         let scheme = match self.scheme {

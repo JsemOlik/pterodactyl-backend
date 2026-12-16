@@ -1,7 +1,7 @@
 use std::net::IpAddr;
 
-use app::models::{Allocation, ExpandError, Node, User};
-use laravel::model::update;
+use app::models::{Allocation, ExpandError, Node, Server, User};
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
 fn ports(specs: &[&str]) -> Result<Vec<u16>, ExpandError> {
@@ -107,8 +107,9 @@ async fn allocations_can_be_filtered_by_use(app: Application) -> laravel::Result
     let admin = User::factory().admin().create().await?;
     let node = Node::factory().create().await?;
     let mut used = Allocation::factory().for_(Allocation::node, &node).create().await?;
+    let server = create!(Server::factory() { node: &node, allocation: &used }).await?;
     update!(used {
-        server_id: Some(1u64),
+        server_id: Some(server.id),
         notes: Some("lobby".to_owned())
     })
     .await?;
@@ -128,7 +129,7 @@ async fn allocations_can_be_filtered_by_use(app: Application) -> laravel::Result
         .acting_as(&admin)
         .await
         .assert_json_path("total", json!(1))
-        .assert_json_path("data.0.server_id", json!(1));
+        .assert_json_path("data.0.server_id", json!(server.id));
     app.get(format!("{url}?assigned=false"))
         .acting_as(&admin)
         .await
@@ -175,7 +176,11 @@ async fn allocations_in_use_are_kept(app: Application) -> laravel::Result<()> {
     let admin = User::factory().admin().create().await?;
     let node = Node::factory().create().await?;
     let mut used = Allocation::factory().for_(Allocation::node, &node).create().await?;
-    update!(used { server_id: Some(1u64) }).await?;
+    let server = create!(Server::factory() { node: &node, allocation: &used }).await?;
+    update!(used {
+        server_id: Some(server.id)
+    })
+    .await?;
     let free = Allocation::factory().for_(Allocation::node, &node).create().await?;
     let url = format!("/api/v1/admin/nodes/{}/allocations", node.id);
 

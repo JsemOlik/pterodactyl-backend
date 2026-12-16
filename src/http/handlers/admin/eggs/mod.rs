@@ -9,7 +9,7 @@ use laravel::validation::invalid;
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use crate::models::{DockerImage, Egg, EggKind, EggVariable, Tag};
+use crate::models::{DockerImage, Egg, EggKind, EggVariable, Server, Tag};
 use crate::openapi::Page;
 
 pub mod catalog;
@@ -340,9 +340,15 @@ pub async fn update(mut egg: Egg, Valid(input): Valid<EggInput>) -> laravel::Res
     path = "/api/v1/admin/eggs/{egg}", operation_id = "deleteEgg",
     tag = "admin",
     params(("egg" = u64, Path)),
-    responses((status = 204), (status = 404))
+    responses((status = 204), (status = 404), (status = 409, description = "Servers use the egg"))
 )]
 pub async fn destroy(egg: Egg) -> laravel::Result<NoContent> {
+    if Server::query().filter(Server::egg_id.eq(egg.id)).exists().await? {
+        return Err(laravel::abort_with(
+            409,
+            "Servers use this egg. Change their egg or delete them first.",
+        ));
+    }
     Egg::query().filter(Egg::id.eq(egg.id)).delete().await?;
 
     Ok(NoContent)
