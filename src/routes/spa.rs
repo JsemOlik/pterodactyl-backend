@@ -1,3 +1,4 @@
+use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::{account, admin, auth, meta, openapi, servers};
@@ -56,6 +57,27 @@ pub fn routes(route: &mut Router) {
                 "/servers/{server}/allocations/{allocation}",
                 servers::allocations::destroy,
             );
+
+            route.prefix("/servers/{server}/files").group(|route| {
+                route.get("/list", servers::files::index);
+                route.get("/contents", servers::files::contents::show);
+                // The editor opens files of up to 4 MiB.
+                route
+                    .post("/write", servers::files::contents::update)
+                    .middleware(LimitBody::megabytes(5));
+                route.get("/download", servers::files::download::show);
+                route.get("/upload", servers::files::upload::show);
+                route.post("/create-folder", servers::files::folders::store);
+                route.put("/rename", servers::files::rename::update);
+                route.post("/copy", servers::files::copy::store);
+                route.post("/delete", servers::files::delete::store);
+                route.post("/compress", servers::files::archives::store);
+                route.post("/decompress", servers::files::extract::store);
+                route.post("/chmod", servers::files::chmod::update);
+                route
+                    .post("/pull", servers::files::pull::store)
+                    .middleware(Throttle::per(5, 10.minutes()).bucket("file-pull"));
+            });
 
             route.prefix("/admin").middleware(root_admin).group(|route| {
                 route.get("/users", admin::users::index);
