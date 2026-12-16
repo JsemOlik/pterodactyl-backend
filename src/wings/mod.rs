@@ -1,5 +1,6 @@
 //! Calls from the panel to a node's Wings API.
 
+pub mod files;
 pub mod jwt;
 pub mod server;
 
