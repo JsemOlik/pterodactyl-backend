@@ -57,6 +57,8 @@ pub fn routes(route: &mut Router) {
             );
 
             route.prefix("/admin").middleware(root_admin).group(|route| {
+                route.get("/users", admin::users::index);
+
                 route.get("/locations", admin::locations::index);
                 route.post("/locations", admin::locations::store);
                 route.get("/locations/{location}", admin::locations::show);

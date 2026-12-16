@@ -82,6 +82,7 @@ use crate::http::handlers;
         handlers::servers::allocations::store,
         handlers::servers::allocations::update,
         handlers::servers::allocations::destroy,
+        handlers::admin::users::index,
         handlers::admin::servers::index,
         handlers::admin::servers::store,
         handlers::admin::servers::show,
