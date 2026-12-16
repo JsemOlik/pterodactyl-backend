@@ -16,6 +16,7 @@ use crate::openapi::Page;
 
 pub mod allocations;
 pub mod command;
+pub mod files;
 pub mod image;
 pub mod power;
 pub mod reinstall;
