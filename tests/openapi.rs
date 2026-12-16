@@ -65,3 +65,40 @@ async fn every_operation_has_a_unique_id(_app: Application) {
         "operationIds must be unique, since the SPA's client is named after them"
     );
 }
+
+#[test]
+fn every_schema_reference_resolves() {
+    let document = serde_json::to_value(app::openapi::document()).unwrap();
+    let schemas = &document["components"]["schemas"];
+
+    let mut dangling = Vec::new();
+    collect_dangling(&document, schemas, &mut dangling);
+    dangling.sort();
+    dangling.dedup();
+
+    assert!(
+        dangling.is_empty(),
+        "schemas referenced but never defined: {dangling:?}"
+    );
+}
+
+fn collect_dangling(value: &serde_json::Value, schemas: &serde_json::Value, dangling: &mut Vec<String>) {
+    match value {
+        serde_json::Value::Object(map) => {
+            if let Some(name) = map
+                .get("$ref")
+                .and_then(|reference| reference.as_str())
+                .and_then(|reference| reference.strip_prefix("#/components/schemas/"))
+                && schemas.get(name).is_none()
+            {
+                dangling.push(name.to_owned());
+            }
+            map.values()
+                .for_each(|value| collect_dangling(value, schemas, dangling));
+        }
+        serde_json::Value::Array(items) => items
+            .iter()
+            .for_each(|value| collect_dangling(value, schemas, dangling)),
+        _ => {}
+    }
+}

@@ -61,6 +61,7 @@ pub struct PrimaryAllocation {
 
 /// A server, as its owner (or a root admin) sees it.
 #[derive(Serialize, ToSchema)]
+#[schema(as = MyServer)]
 pub struct ServerResource {
     #[schema(value_type = String, format = Uuid)]
     pub uuid: Uuid,
@@ -153,7 +154,7 @@ pub struct ServerFilters {
     tag = "servers",
     params(
         ("search" = Option<String>, Query, description = "Matches the name, or the UUID or short id exactly"),
-        ("scope" = Option<ServerScope>, Query, description = "`mine` (default), or `all` for root admins"),
+        ("scope" = inline(Option<ServerScope>), Query, description = "`mine` (default), or `all` for root admins"),
         ("page" = Option<u64>, Query),
         ("per_page" = Option<u64>, Query, description = "1 to 100 (default 50)"),
     ),
