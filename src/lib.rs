@@ -1,5 +1,6 @@
 pub mod activity;
 mod app;
+pub mod backups;
 pub mod catalog;
 pub mod config;
 mod console;
@@ -12,6 +13,7 @@ pub mod permissions;
 pub mod ptdl;
 pub mod routes;
 pub mod s3;
+pub mod schedules;
 #[path = "../database/seeders/mod.rs"]
 pub mod seeders;
 pub mod smtp;

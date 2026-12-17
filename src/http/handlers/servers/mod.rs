@@ -25,6 +25,7 @@ pub mod image;
 pub mod power;
 pub mod reinstall;
 pub mod resources;
+pub mod schedules;
 pub mod startup;
 pub mod subusers;
 pub mod websocket;
