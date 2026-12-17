@@ -7,7 +7,7 @@ use laravel::model::create;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use crate::models::{ActivityLog, ActivityLogSubject, Backup, Schedule, Server, Task, User};
+use crate::models::{ActivityLog, ActivityLogSubject, Backup, Database, Schedule, Server, Task, User};
 
 /// A record an activity entry can be about.
 pub trait Subject {
@@ -34,6 +34,14 @@ impl Subject for Server {
 
 impl Subject for Schedule {
     const TYPE: &'static str = "schedule";
+
+    fn subject_id(&self) -> u64 {
+        self.id
+    }
+}
+
+impl Subject for Database {
+    const TYPE: &'static str = "database";
 
     fn subject_id(&self) -> u64 {
         self.id

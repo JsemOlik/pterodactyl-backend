@@ -87,6 +87,16 @@ pub fn routes(route: &mut Router) {
                 servers::backups::restore::store,
             );
 
+            route.get("/servers/{server}/databases", servers::databases::index);
+            route
+                .post("/servers/{server}/databases", servers::databases::store)
+                .middleware(Throttle::per(5, 1.minutes()).bucket("database-create"));
+            route.delete("/servers/{server}/databases/{database}", servers::databases::destroy);
+            route.post(
+                "/servers/{server}/databases/{database}/password",
+                servers::databases::password::store,
+            );
+
             route.get("/servers/{server}/schedules", servers::schedules::index);
             route
                 .post("/servers/{server}/schedules", servers::schedules::store)
@@ -196,6 +206,11 @@ pub fn routes(route: &mut Router) {
                 route.delete("/servers/{server}/suspension", admin::servers::suspension::destroy);
                 route.post("/servers/{server}/reinstall", admin::servers::reinstall::store);
 
+                route.get("/database-hosts", admin::database_hosts::index);
+                route.post("/database-hosts", admin::database_hosts::store);
+                route.get("/database-hosts/{database_host}", admin::database_hosts::show);
+                route.put("/database-hosts/{database_host}", admin::database_hosts::update);
+                route.delete("/database-hosts/{database_host}", admin::database_hosts::destroy);
                 route.get("/mounts", admin::mounts::index);
                 route.post("/mounts", admin::mounts::store);
                 route.get("/mounts/{mount}", admin::mounts::show);

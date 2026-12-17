@@ -1,3 +1,4 @@
+pub mod database_hosts;
 pub mod eggs;
 pub mod locations;
 pub mod mounts;

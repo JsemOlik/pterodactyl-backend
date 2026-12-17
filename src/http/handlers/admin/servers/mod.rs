@@ -12,7 +12,8 @@ use laravel::validation::invalid;
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use crate::models::{Allocation, Egg, Location, Node, Server, ServerStatus, ServerVariable, User};
+use crate::databases;
+use crate::models::{Allocation, Database, Egg, Location, Node, Server, ServerStatus, ServerVariable, User};
 use crate::openapi::Page;
 use crate::variable_rules::resolve_environment;
 use crate::wings;
@@ -687,6 +688,24 @@ pub async fn destroy(server: Server, Query(query): Query<DeleteServer>) -> larav
                     node.name
                 ),
             ));
+        }
+    }
+
+    // Its databases go from their hosts too. The rows go with the server either way.
+    let databases = Database::query()
+        .filter(Database::server_id.eq(server.id))
+        .get()
+        .await?;
+    for database in databases {
+        let name = database.database.clone();
+        if let Err(error) = databases::delete(database).await {
+            tracing::warn!(server = server.id, database = name, %error, "couldn't delete a server's database");
+            if !query.force {
+                return Err(laravel::abort_with(
+                    502,
+                    format!("Couldn't delete the database {name} from its host. Delete it anyway to leave it there."),
+                ));
+            }
         }
     }
 
