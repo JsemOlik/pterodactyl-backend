@@ -15,7 +15,7 @@ hmac = "0.13"
 cronexpr = "1.7"
 ipnet = "2"
 jsonwebtoken = { version = "12.0.0", default-features = false, features = ["rust_crypto"] }
-laravel-rust = { version = "0.3", default-features = false, features = ["minijinja", "database-postgres", "redis", "sqs"] }
+laravel-rust = { version = "0.3", default-features = false, features = ["minijinja", "database-postgres", "database-mysql", "redis", "sqs"] }
 lettre = { version = "0.11", default-features = false, features = ["hostname", "pool", "rustls-native-certs", "smtp-transport", "tokio1", "tokio1-rustls-tls"] }
 mimalloc = "0.1"
 percent-encoding = "2"

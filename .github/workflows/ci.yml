@@ -30,6 +30,18 @@ jobs:
                     --health-interval 5s
                     --health-timeout 5s
                     --health-retries 10
+            # A database host for server databases (tests/databases.rs).
+            mariadb:
+                image: mariadb:11
+                env:
+                    MARIADB_ROOT_PASSWORD: pterodactyl
+                ports:
+                    - 3306:3306
+                options: >-
+                    --health-cmd "healthcheck.sh --connect --innodb_initialized"
+                    --health-interval 5s
+                    --health-timeout 5s
+                    --health-retries 10
         env:
             CARGO_TERM_COLOR: always
             CARGO_INCREMENTAL: 0

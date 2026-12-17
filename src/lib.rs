@@ -4,6 +4,7 @@ pub mod backups;
 pub mod catalog;
 pub mod config;
 mod console;
+pub mod databases;
 pub mod http;
 pub mod jobs;
 pub mod mail;
