@@ -1,0 +1,43 @@
+use laravel::auth::Authenticate;
+use laravel::prelude::*;
+
+use crate::http::guards::ApplicationKeys;
+use crate::http::handlers::application;
+
+/// The old panel's application API, under `/api/application`, kept for billing panels and other tools.
+pub fn routes(route: &mut Router) {
+    // `wings configure` calls this with a deploy key, so it checks its keys itself.
+    route.get(
+        "/application/nodes/{node}/configuration",
+        application::node_configuration::show,
+    );
+
+    route
+        .prefix("/application")
+        .middleware(Authenticate::via::<ApplicationKeys>())
+        .group(|route| {
+            route.get("/users", application::users::index);
+            route.get("/users/external/{external_id}", application::external_users::show);
+            route.get("/users/{user}", application::users::show);
+
+            route.get("/locations", application::locations::index);
+            route.get("/locations/{location}", application::locations::show);
+
+            route.get("/nodes", application::nodes::index);
+            route.get("/nodes/deployable", application::deployable_nodes::index);
+            route.get("/nodes/{node}", application::nodes::show);
+            route.get("/nodes/{node}/allocations", application::allocations::index);
+
+            route.get("/eggs", application::eggs::index);
+            route.get("/eggs/{egg}", application::eggs::show);
+
+            route.get("/tags", application::tags::index);
+            route.get("/tags/{tag}", application::tags::show);
+
+            route.get("/servers", application::servers::index);
+            route.get("/servers/external/{external_id}", application::external_servers::show);
+            route.get("/servers/{server}", application::servers::show);
+            route.get("/servers/{server}/databases", application::databases::index);
+            route.get("/servers/{server}/databases/{database}", application::databases::show);
+        });
+}

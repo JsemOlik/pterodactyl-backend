@@ -4,6 +4,7 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::session::StartSession;
 use laravel::{Application, model};
 
+use crate::http::fractal;
 use crate::http::middleware::{StartSessionUnlessBearer, VerifyCsrfUnlessBearer};
 use crate::models::User;
 use crate::routes;
@@ -21,8 +22,14 @@ pub fn configure() -> ApplicationBuilder {
         .with_routing(|routing, _| {
             routing
                 .web(routes::spa::routes)
-                .api(routes::remote::routes)
+                .api(|route| {
+                    routes::remote::routes(route);
+                    routes::application::routes(route);
+                })
                 .health("/up");
+        })
+        .with_errors(|errors, _| {
+            errors.respond(fractal::errors::respond);
         })
         .with_middleware(|middleware, _| {
             // API-key requests skip the session and CSRF. Re-added in the same order, after `EncryptCookies`.

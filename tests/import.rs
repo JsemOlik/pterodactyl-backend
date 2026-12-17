@@ -3,8 +3,8 @@
 
 use app::import::{self, Source, Version};
 use app::models::{
-    ActivityLog, ActivityLogSubject, Allocation, ApiKey, Backup, Database, DatabaseHost, Egg, EggVariable, Node,
-    Schedule, Server, ServerVariable, SshKey, Subuser, Tag, Task, User,
+    Access, ActivityLog, ActivityLogSubject, Allocation, ApiKey, Backup, Database, DatabaseHost, Egg, EggVariable,
+    KeyKind, Node, Schedule, Server, ServerVariable, SshKey, Subuser, Tag, Task, User,
 };
 use app::permissions::Permission;
 use laravel::config::database::ConnectionConfig;
@@ -100,11 +100,11 @@ async fn users_keep_their_passwords_two_factor_and_keys(app: Application) -> lar
     let token = encrypted("abcdefghijklmnopqrstuvwxyz012345");
     let application_token = encrypted("zyxwvutsrqponmlkjihgfedcba543210");
     old.sql(&format!(
-        "INSERT INTO users (id, uuid, username, email, name_first, name_last, password, language, root_admin, \
+        "INSERT INTO users (id, external_id, uuid, username, email, name_first, name_last, password, language, root_admin, \
          use_totp, totp_secret, totp_authenticated_at, gravatar, created_at, updated_at) VALUES \
-         (3, '5f2e1c3a-1b2c-4d5e-8f90-112233445566', 'Admin', 'Admin@Example.com', 'Ada', 'Lovelace', \
+         (3, 'billing-3', '5f2e1c3a-1b2c-4d5e-8f90-112233445566', 'Admin', 'Admin@Example.com', 'Ada', 'Lovelace', \
           '{OLD_PASSWORD_HASH}', 'en', 1, 1, '{secret}', '2024-03-01 10:00:00', 1, '2024-01-01 00:00:00', NULL), \
-         (7, '6a3f2d4b-2c3d-4e6f-9a01-223344556677', 'player', 'player@example.com', NULL, NULL, \
+         (7, 'billing-3', '6a3f2d4b-2c3d-4e6f-9a01-223344556677', 'player', 'player@example.com', NULL, NULL, \
           '{OLD_PASSWORD_HASH}', 'en', 0, 0, NULL, NULL, 1, NULL, NULL)"
     ))
     .await?;
@@ -120,7 +120,7 @@ async fn users_keep_their_passwords_two_factor_and_keys(app: Application) -> lar
          r_server_databases) VALUES \
          (4, 7, 1, 'ptlc_AbCdEfGhIjK', '{token}', '[\"10.0.0.0/8\",\"127.0.0.1\"]', 'CI', '2024-01-01 00:00:00', \
           0, 0, 0, 0, 0, 0, 0, 0, 0), \
-         (5, 3, 2, 'ptla_AbCdEfGhIjK', '{application_token}', '[]', 'billing', NULL, 0, 0, 0, 0, 0, 0, 0, 0, 0)"
+         (5, 3, 2, 'ptla_AbCdEfGhIjK', '{application_token}', '[]', 'billing', NULL, 3, 1, 0, 3, 0, 1, 2, 0, 0)"
     ))
     .await?;
 
@@ -155,18 +155,37 @@ async fn users_keep_their_passwords_two_factor_and_keys(app: Application) -> lar
 
     let key = ApiKey::find_or_fail(4).await?;
     assert_eq!(key.allowed_ips.0, vec!["10.0.0.0/8".to_owned(), "127.0.0.1".to_owned()]);
-    assert!(ApiKey::find(5).await?.is_none());
     app.get("/api/v1/account")
         .token("ptlc_AbCdEfGhIjKabcdefghijklmnopqrstuvwxyz012345")
         .await
         .assert_ok();
+
+    // Application keys keep working, with what their r_* columns allowed.
+    let application = ApiKey::find_or_fail(5).await?;
+    assert_eq!(application.kind, KeyKind::Application);
+    assert_eq!(application.scopes.servers, Access::Write);
+    assert_eq!(application.scopes.nodes, Access::Read);
+    assert_eq!(application.scopes.eggs, Access::Write);
+    assert_eq!(application.scopes.locations, Access::None);
+    let application_token = "ptla_AbCdEfGhIjKzyxwvutsrqponmlkjihgfedcba543210";
+    app.get("/api/application/users/external/billing-3")
+        .token(application_token)
+        .await
+        .assert_ok()
+        .assert_json_path("attributes.id", json!(3));
+    app.get("/api/application/locations")
+        .token(application_token)
+        .await
+        .assert_forbidden();
+    // 1.x let two users share an external ID; the first keeps it.
+    assert!(player.external_id.is_none());
 
     // New rows don't collide with the copied ids.
     let next = User::factory().create().await?;
     assert!(next.id > 7);
 
     assert!(report.notes.iter().any(|note| note.contains("recovery codes")));
-    assert!(report.notes.iter().any(|note| note.contains("application API keys")));
+    assert!(report.notes.iter().any(|note| note.contains("shared an external ID")));
 
     Ok(())
 }
@@ -355,9 +374,16 @@ async fn a_whole_panel_comes_across_and_wings_keeps_working(app: Application) ->
     assert_eq!(EggVariable::find_or_fail(31).await?.rules, "");
 
     // Nests became tags; two that slugify the same get different slugs.
-    let mut slugs: Vec<_> = Tag::all().await?.into_iter().map(|tag| tag.slug).collect();
-    slugs.sort();
-    assert_eq!(slugs, ["minecraft", "minecraft-2"]);
+    let mut tags: Vec<_> = Tag::all()
+        .await?
+        .into_iter()
+        .map(|tag| (tag.slug, tag.legacy_nest_id))
+        .collect();
+    tags.sort();
+    assert_eq!(
+        tags,
+        [("minecraft".to_owned(), Some(1)), ("minecraft-2".to_owned(), Some(2))]
+    );
 
     let subuser = Subuser::find_or_fail(50).await?;
     assert_eq!(
@@ -409,8 +435,8 @@ async fn tags_come_from_2_x(_app: Application) -> laravel::Result<()> {
          created_at timestamp NULL, updated_at timestamp NULL)",
         "CREATE TABLE taggables (tag_id int unsigned NOT NULL, kind varchar(20) NOT NULL DEFAULT 'egg', \
          taggable_type varchar(50) NOT NULL, taggable_id int unsigned NOT NULL)",
-        "INSERT INTO tags (id, name, slug, color) VALUES (3, 'Minecraft', 'minecraft', '#22c55e'), \
-         (4, 'EU only', 'eu-only', NULL)",
+        "INSERT INTO tags (id, name, slug, color, legacy_nest_id) VALUES (3, 'Minecraft', 'minecraft', '#22c55e', 1), \
+         (4, 'EU only', 'eu-only', NULL, NULL)",
         "INSERT INTO taggables (tag_id, taggable_type, taggable_id) VALUES (3, 'egg', 6), (3, 'egg', 7), \
          (4, 'node', 5)",
         "INSERT INTO migrations (migration, batch) VALUES ('2026_08_20_000001_create_tags_tables', 3)",
@@ -424,6 +450,7 @@ async fn tags_come_from_2_x(_app: Application) -> laravel::Result<()> {
 
     let tag = Tag::find_or_fail(3).await?;
     assert_eq!(tag.color.as_deref(), Some("#22c55e"));
+    assert_eq!(tag.legacy_nest_id, Some(1));
     let tagged = db::query!("SELECT COUNT(*) FROM egg_tag WHERE tag_id = 3")
         .scalar::<i64>()
         .await?;

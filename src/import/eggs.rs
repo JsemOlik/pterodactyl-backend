@@ -20,6 +20,7 @@ struct OldTag {
     name: String,
     slug: String,
     color: Option<String>,
+    legacy_nest_id: Option<u64>,
     created_at: Option<Timestamp>,
     updated_at: Option<Timestamp>,
 }
@@ -99,7 +100,8 @@ pub async fn import(source: &Source, report: &mut Report) -> laravel::Result<()>
 async fn nests(source: &Source, report: &mut Report) -> laravel::Result<Vec<Pivot>> {
     let nests = db::query!(
         source.connection,
-        "SELECT id, name, name AS slug, NULL AS color, created_at, updated_at FROM nests ORDER BY id"
+        "SELECT id, name, name AS slug, NULL AS color, id AS legacy_nest_id, created_at, updated_at FROM nests \
+         ORDER BY id"
     )
     .select_as::<OldTag>()
     .await?;
@@ -111,12 +113,21 @@ async fn nests(source: &Source, report: &mut Report) -> laravel::Result<Vec<Pivo
 }
 
 async fn tags(source: &Source, report: &mut Report) -> laravel::Result<Vec<Pivot>> {
-    let tags = db::query!(
-        source.connection,
-        "SELECT id, name, slug, color, created_at, updated_at FROM tags ORDER BY id"
-    )
-    .select_as::<OldTag>()
-    .await?;
+    let tags = if source.has_column("tags", "legacy_nest_id").await? {
+        db::query!(
+            source.connection,
+            "SELECT id, name, slug, color, legacy_nest_id, created_at, updated_at FROM tags ORDER BY id"
+        )
+        .select_as::<OldTag>()
+        .await?
+    } else {
+        db::query!(
+            source.connection,
+            "SELECT id, name, slug, color, NULL AS legacy_nest_id, created_at, updated_at FROM tags ORDER BY id"
+        )
+        .select_as::<OldTag>()
+        .await?
+    };
     insert_tags(tags, report).await?;
     let nodes = db::query!(
         source.connection,
@@ -161,6 +172,7 @@ async fn insert_tags(old: Vec<OldTag>, report: &mut Report) -> laravel::Result<(
                 name: tag.name.clone(),
                 slug: slug,
                 color: tag.color.clone(),
+                legacy_nest_id: tag.legacy_nest_id,
                 created_at: or_now(tag.created_at),
                 updated_at: or_now(tag.updated_at),
             })

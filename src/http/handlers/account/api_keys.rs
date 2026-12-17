@@ -9,7 +9,7 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use crate::activity::Activity;
-use crate::models::{ApiKey, User, parse_range};
+use crate::models::{ApiKey, KeyKind, User, parse_range};
 
 /// How many keys one account may hold, as in the old panel.
 const LIMIT: u64 = 25;
@@ -45,7 +45,7 @@ impl From<ApiKey> for ApiKeyResource {
 #[utoipa::path(get, path = "/api/v1/account/api-keys", operation_id = "listApiKeys", tag = "account", responses((status = 200, body = Vec<ApiKeyResource>)))]
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Json<Vec<ApiKeyResource>>> {
     let keys = ApiKey::query()
-        .filter(ApiKey::user_id.eq(user.id))
+        .filter(ApiKey::user_id.eq(user.id) & ApiKey::kind.eq(KeyKind::Account))
         .order_by(ApiKey::id)
         .get()
         .await?;
@@ -103,11 +103,16 @@ pub async fn store(
     {
         invalid!(expires_at => "The expiry must be in the future.");
     }
-    if ApiKey::query().filter(ApiKey::user_id.eq(user.id)).count().await? >= LIMIT {
+    if ApiKey::query()
+        .filter(ApiKey::user_id.eq(user.id) & ApiKey::kind.eq(KeyKind::Account))
+        .count()
+        .await?
+        >= LIMIT
+    {
         invalid!(description => format!("An account can have at most {LIMIT} API keys."));
     }
 
-    let token = ApiKey::generate();
+    let token = ApiKey::generate(KeyKind::Account);
     let key = create!(ApiKey {
         user_id: user.id,
         identifier: token.identifier,
@@ -148,7 +153,7 @@ pub async fn destroy(
     request: Request,
 ) -> laravel::Result<NoContent> {
     let key = ApiKey::query()
-        .filter(ApiKey::identifier.eq(&identifier) & ApiKey::user_id.eq(user.id))
+        .filter(ApiKey::identifier.eq(&identifier) & ApiKey::user_id.eq(user.id) & ApiKey::kind.eq(KeyKind::Account))
         .first_or_fail()
         .await?;
     ApiKey::query().filter(ApiKey::id.eq(key.id)).delete().await?;
