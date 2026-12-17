@@ -20,6 +20,7 @@ The SPA's dev server proxies `/api` to this server, so the browser sees one orig
 |---|---|---|
 | `/api/v1` | the SPA | session cookie + CSRF |
 | `/api/remote` | Wings | node token |
+| `/api/application` | billing panels and other tools written for Pterodactyl | application key (`ptla_`) |
 | `/up` | health checks | none |
 
 The OpenAPI document for `/api/v1` is served at `/api/v1/openapi.json` and can be written to a file with `laravel p:openapi --output openapi.json`.
@@ -33,7 +34,11 @@ laravel migrate
 laravel p:import --from mysql://pterodactyl:password@127.0.0.1:3306/panel
 ```
 
-What doesn't carry over is listed when it finishes: recovery codes (only their hashes were kept), application API keys, panel settings and tags on nodes.
+What doesn't carry over is listed when it finishes: recovery codes (only their hashes were kept), panel settings and tags on nodes.
+
+## The old application API
+
+`/api/application` answers as Pterodactyl Panel's did, in its `{"object": ..., "attributes": ...}` format with `include`, filters, sorting and pagination, so billing panels and scripts written for it keep working. Its keys start with `ptla_` and reach each kind of resource as far as their scopes allow; a root admin's account key reaches all of it. `tests/application_fixtures.rs` replays the old panel's recorded responses against this one. Reading is supported so far; changes through it are still to come.
 
 ## Checks
 

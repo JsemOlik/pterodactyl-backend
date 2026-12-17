@@ -11,6 +11,8 @@ pub struct Tag {
     pub slug: String,
     /// A CSS color for the badge.
     pub color: Option<String>,
+    /// The 1.x nest this tag was made from, which older API clients still ask for.
+    pub legacy_nest_id: Option<u64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

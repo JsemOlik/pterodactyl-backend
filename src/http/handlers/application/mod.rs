@@ -1,3 +1,14 @@
-//! Endpoints under `/api/application`, kept for the tools that call them.
+//! Endpoints under `/api/application`, the old panel's API that billing panels and other tools still call.
 
+pub mod allocations;
+pub mod databases;
+pub mod deployable_nodes;
+pub mod eggs;
+pub mod external_servers;
+pub mod external_users;
+pub mod locations;
 pub mod node_configuration;
+pub mod nodes;
+pub mod servers;
+pub mod tags;
+pub mod users;

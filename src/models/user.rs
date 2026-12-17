@@ -11,6 +11,8 @@ use laravel::time::Timestamp;
 pub struct User {
     pub id: u64,
     pub uuid: Uuid,
+    /// An ID another system, like a billing panel, knows the user by.
+    pub external_id: Option<String>,
     pub username: String,
     pub email: String,
     pub name: String,

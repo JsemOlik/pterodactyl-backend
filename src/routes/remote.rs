@@ -1,11 +1,10 @@
 use laravel::auth::Authenticate;
 use laravel::prelude::*;
 
-use crate::http::guards::{DeployKeys, NodeTokens};
-use crate::http::handlers::{application, remote};
+use crate::http::guards::NodeTokens;
+use crate::http::handlers::remote;
 
-/// Routes Wings calls on the panel, under `/api/remote`, and the one `wings configure` calls under
-/// `/api/application`.
+/// Routes Wings calls on the panel, under `/api/remote`.
 pub fn routes(route: &mut Router) {
     route
         .prefix("/remote")
@@ -23,12 +22,5 @@ pub fn routes(route: &mut Router) {
             route.get("/backups/{uuid}", remote::backup_uploads::show);
             route.post("/backups/{uuid}", remote::backups::store);
             route.post("/backups/{uuid}/restore", remote::backups::restore);
-        });
-
-    route
-        .prefix("/application")
-        .middleware(Authenticate::via::<DeployKeys>())
-        .group(|route| {
-            route.get("/nodes/{node}/configuration", application::node_configuration::show);
         });
 }

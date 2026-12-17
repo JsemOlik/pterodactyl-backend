@@ -1,4 +1,4 @@
-use app::models::{ApiKey, User};
+use app::models::{ApiKey, KeyKind, User};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use laravel::time::ToSpan;
@@ -159,7 +159,7 @@ async fn creating_a_key_validates_its_settings(app: Application) -> laravel::Res
         .assert_invalid(&["expires_at"]);
 
     for _ in 0..25 {
-        let token = ApiKey::generate();
+        let token = ApiKey::generate(KeyKind::Account);
         create!(ApiKey {
             user_id: user.id,
             identifier: token.identifier,

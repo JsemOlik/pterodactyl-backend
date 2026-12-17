@@ -7,7 +7,7 @@ use laravel::time::ToSpan;
 use crate::activity::Activity;
 use sha2::{Digest, Sha256};
 
-use crate::models::{ApiKey, DeployKey, Node, User};
+use crate::models::{Access, ApiKey, DeployKey, KeyKind, Node, Resource, Scopes, User};
 
 /// Authenticates `Authorization: Bearer ptlc_…` requests with an account API key.
 #[singleton]
@@ -20,38 +20,120 @@ impl RequestGuard for ApiKeys {
         let Some(token) = request.bearer_token() else {
             return Ok(None);
         };
-        let Some(mut key) = ApiKey::find_by_token(token).await? else {
+        match ApiKey::find_by_token(token).await? {
+            Some(key) if key.kind == KeyKind::Account => Ok(use_key(key, request).await?.map(|caller| caller.user)),
+            _ => Ok(None),
+        }
+    }
+}
+
+/// Authenticates `/api/application` with an application key (`ptla_…`), or a root admin's account key, which
+/// may do everything there as it did in the old panel.
+#[singleton]
+pub struct ApplicationKeys;
+
+/// Who is calling `/api/application`, and what their key lets them do.
+#[derive(Clone)]
+pub struct ApplicationCaller {
+    pub user: User,
+    pub key: ApiKey,
+}
+
+impl ApplicationCaller {
+    pub fn can(&self, resource: Resource, access: Access) -> bool {
+        match self.key.kind {
+            KeyKind::Account => true,
+            KeyKind::Application => self.key.scopes.allows(resource, access),
+        }
+    }
+
+    pub fn scopes(&self) -> Scopes {
+        match self.key.kind {
+            KeyKind::Account => Scopes::full(),
+            KeyKind::Application => self.key.scopes.0.clone(),
+        }
+    }
+
+    /// Fails with the old panel's 403 unless the key reaches this far.
+    pub fn authorize(&self, resource: Resource, access: Access) -> laravel::Result<()> {
+        if self.can(resource, access) {
+            Ok(())
+        } else {
+            Err(laravel::abort_with(403, "This action is unauthorized."))
+        }
+    }
+}
+
+impl laravel::auth::Authenticatable for ApplicationCaller {
+    type Id = u64;
+
+    fn auth_id(&self) -> u64 {
+        self.key.id
+    }
+
+    fn auth_password(&self) -> Option<&laravel::hash::PasswordHash> {
+        None
+    }
+
+    fn remember_token(&self) -> Option<&str> {
+        None
+    }
+}
+
+impl RequestGuard for ApplicationKeys {
+    type User = ApplicationCaller;
+
+    async fn user(&self, request: &Request) -> laravel::Result<Option<ApplicationCaller>> {
+        let Some(token) = request.bearer_token() else {
             return Ok(None);
         };
-        let Some(user) = User::find(key.user_id).await? else {
+        let Some(key) = ApiKey::find_by_token(token).await? else {
             return Ok(None);
         };
-
-        if !key.allows(request.ip()) {
-            Activity::event("auth:ip-blocked", request)
-                .actor(&user)
-                .subject(&user)
-                .property("identifier", &key.identifier)
-                .log()
-                .await?;
-
+        let Some(caller) = use_key(key, request).await? else {
+            return Ok(None);
+        };
+        if !caller.user.root_admin {
             return Err(laravel::abort_with(
                 403,
-                format!("This API key can't be used from {}.", request.ip()),
+                "This account does not have permission to access the API.",
             ));
         }
 
-        // Writing on every request would turn reads into writes; a minute's precision is plenty.
-        let stale = laravel::now().checked_sub(1.minute())?.timestamp();
-        if key.last_used_at.is_none_or(|used| used < stale) {
-            update!(key {
-                last_used_at: laravel::now()
-            })
-            .await?;
-        }
-
-        Ok(Some(user))
+        Ok(Some(caller))
     }
+}
+
+/// The key's owner, once the key is checked against the caller's IP and marked used.
+async fn use_key(mut key: ApiKey, request: &Request) -> laravel::Result<Option<ApplicationCaller>> {
+    let Some(user) = User::find(key.user_id).await? else {
+        return Ok(None);
+    };
+
+    if !key.allows(request.ip()) {
+        Activity::event("auth:ip-blocked", request)
+            .actor(&user)
+            .subject(&user)
+            .property("identifier", &key.identifier)
+            .log()
+            .await?;
+
+        return Err(laravel::abort_with(
+            403,
+            format!("This API key can't be used from {}.", request.ip()),
+        ));
+    }
+
+    // Writing on every request would turn reads into writes; a minute's precision is plenty.
+    let stale = laravel::now().checked_sub(1.minute())?.timestamp();
+    if key.last_used_at.is_none_or(|used| used < stale) {
+        update!(key {
+            last_used_at: laravel::now()
+        })
+        .await?;
+    }
+
+    Ok(Some(ApplicationCaller { user, key }))
 }
 
 /// Authenticates Wings, which sends `Authorization: Bearer <token_id>.<token>` with its node's credentials.
