@@ -2,7 +2,6 @@
 
 use laravel::auth::Passwords;
 use laravel::http::NoContent;
-use laravel::mail;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::{self, Uuid};
@@ -148,7 +147,7 @@ pub async fn store(
             .send_reset_link_with(&email, async |user, token| {
                 let url = frontend_url(&format!("/password/reset/{token}"), &[("email", &email)])?;
 
-                mail::to(&user).queue(SubuserInvitation { server, url }).await
+                crate::mail::queue(&user, SubuserInvitation { server, url }).await
             })
             .await?;
     }

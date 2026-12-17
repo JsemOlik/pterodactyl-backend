@@ -9,6 +9,7 @@ use utoipa::ToSchema;
 
 use crate::activity::Activity;
 use crate::models::{RecoveryCode, User};
+use crate::settings::Settings;
 use crate::two_factor;
 
 /// A new secret for the user to add to their authenticator app.
@@ -36,7 +37,8 @@ pub async fn store(Authenticated(mut user): Authenticated<User>) -> laravel::Res
     }
 
     let secret = two_factor::new_secret();
-    let otpauth_url = two_factor::authenticator(&secret, &user.email)?.to_url()?;
+    let issuer = Settings::load().await?.name();
+    let otpauth_url = two_factor::authenticator(&secret, &user.email, issuer)?.to_url()?;
     update!(user {
         totp_secret: &secret,
         totp_last_step: None

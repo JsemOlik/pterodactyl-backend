@@ -20,7 +20,7 @@ async fn user_with_two_factor() -> laravel::Result<(User, String)> {
 fn current_code(user: &User, secret: &str) -> String {
     let now = laravel::now().timestamp().as_second().unsigned_abs();
 
-    two_factor::authenticator(secret, &user.email)
+    two_factor::authenticator(secret, &user.email, String::new())
         .unwrap()
         .generate(now)
         .to_string()

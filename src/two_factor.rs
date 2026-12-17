@@ -13,10 +13,9 @@ pub fn new_secret() -> String {
     Secret::generate().to_base32()
 }
 
-/// The authenticator for a secret: SHA-1, 6 digits, 30-second steps, accepting one step of clock drift.
-pub fn authenticator(secret: &str, account: &str) -> laravel::Result<Totp> {
-    let issuer = laravel::config().app.name.clone();
-
+/// The authenticator for a secret: SHA-1, 6 digits, 30-second steps, accepting one step of clock drift. The issuer,
+/// the panel's name, only labels the account in authenticator apps.
+pub fn authenticator(secret: &str, account: &str, issuer: String) -> laravel::Result<Totp> {
     Ok(Builder::new()
         .with_secret(Secret::try_from_base32(secret)?)
         .with_skew(1)
@@ -36,7 +35,7 @@ pub async fn verify(user: &User, code: &str) -> laravel::Result<bool> {
     };
     let code: String = code.chars().filter(|c| !c.is_whitespace()).collect();
 
-    let Some(step) = authenticator(secret, &user.email)?.check(&code, now()) else {
+    let Some(step) = authenticator(secret, &user.email, String::new())?.check(&code, now()) else {
         return Ok(false);
     };
     let step = i64::try_from(step)?;

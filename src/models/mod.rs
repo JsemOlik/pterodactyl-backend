@@ -14,6 +14,7 @@ mod schedule;
 mod server;
 mod server_transfer;
 mod server_variable;
+mod setting;
 mod ssh_key;
 mod subuser;
 mod tag;
@@ -35,6 +36,7 @@ pub use schedule::{Cron, POWER_SIGNALS, Schedule, ScheduleFactory, Task, TaskAct
 pub use server::{Server, ServerFactory, ServerStatus};
 pub use server_transfer::ServerTransfer;
 pub use server_variable::ServerVariable;
+pub use setting::Setting;
 pub use ssh_key::{ParsedKey, SshKey, fingerprint};
 pub use subuser::Subuser;
 pub use tag::{Tag, TagFactory, slugify};

@@ -1,6 +1,6 @@
 //! Changes through `/api/application` beyond what `application_fixtures.rs` replays from the old panel.
 
-use app::mail::AccountCreated;
+use app::mail::{AccountCreated, Branded};
 use app::models::{Access, Allocation, ApiKey, KeyKind, Location, Node, Scopes, Server, User};
 use laravel::db::Json;
 use laravel::http::client;
@@ -80,10 +80,10 @@ async fn a_user_made_without_a_password_is_emailed_a_link_to_choose_one(app: App
         .assert_json_path("attributes.first_name", json!("Bea"))
         .assert_json_path("attributes.root_admin", json!(false));
 
-    mail.assert_queued_where::<AccountCreated>(|queued| {
+    mail.assert_queued_where::<Branded<AccountCreated>>(|queued| {
         queued.has_to("customer@example.com")
-            && queued.mailable().choose_password
-            && queued.mailable().url.contains("/password/reset/")
+            && queued.mailable().mail.choose_password
+            && queued.mailable().mail.url.contains("/password/reset/")
     });
 
     Ok(())
@@ -103,7 +103,7 @@ async fn a_user_made_with_a_password_signs_in_with_it(app: Application) -> larav
         .await
         .assert_created();
 
-    mail.assert_queued_where::<AccountCreated>(|queued| !queued.mailable().choose_password);
+    mail.assert_queued_where::<Branded<AccountCreated>>(|queued| !queued.mailable().mail.choose_password);
     app.post("/api/v1/auth/login")
         .json(json!({ "user": "buyer", "password": "correct horse battery" }))
         .await

@@ -1,7 +1,6 @@
 use laravel::auth::{Authenticated, Passwords};
 use laravel::hash::Password;
 use laravel::http::NoContent;
-use laravel::mail;
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::str::{self, Uuid};
@@ -193,13 +192,15 @@ async fn welcome(passwords: &Passwords<User>, user: &User, choose_password: bool
     let username = user.username.clone();
     if !choose_password {
         let url = frontend_url("/auth/login", &[])?;
-        return mail::to(user)
-            .queue(AccountCreated {
+        return crate::mail::queue(
+            user,
+            AccountCreated {
                 username,
                 url,
                 choose_password,
-            })
-            .await;
+            },
+        )
+        .await;
     }
 
     let email = user.email.clone();
@@ -207,13 +208,15 @@ async fn welcome(passwords: &Passwords<User>, user: &User, choose_password: bool
         .send_reset_link_with(&email, async |user, token| {
             let url = frontend_url(&format!("/password/reset/{token}"), &[("email", &email)])?;
 
-            mail::to(&user)
-                .queue(AccountCreated {
+            crate::mail::queue(
+                &user,
+                AccountCreated {
                     username,
                     url,
                     choose_password,
-                })
-                .await
+                },
+            )
+            .await
         })
         .await?;
 

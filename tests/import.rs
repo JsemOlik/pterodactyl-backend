@@ -236,7 +236,13 @@ async fn seed(old: &OldPanel) -> laravel::Result<()> {
               0, 0, 1)"
         ),
         "INSERT INTO locations (id, short, `long`) VALUES (4, 'eu', 'Europe')".to_owned(),
-        "INSERT INTO settings (`key`, value) VALUES ('settings::app:name', 'Old Panel')".to_owned(),
+        format!(
+            "INSERT INTO settings (`key`, value) VALUES ('settings::app:name', 'Old Panel'), \
+             ('settings::mail:mailers:smtp:host', 'smtp.old.example'), ('settings::mail:mailers:smtp:port', '587'), \
+             ('settings::mail:mailers:smtp:encryption', 'tls'), ('settings::mail:mailers:smtp:password', '{}'), \
+             ('settings::mail:from:address', 'panel@old.example'), ('settings::pterodactyl:auth:2fa_required', '1')",
+            encrypted("smtp-pass")
+        ),
         format!(
             "INSERT INTO nodes (id, uuid, public, name, location_id, fqdn, scheme, behind_proxy, maintenance_mode, \
              memory, memory_overallocate, disk, disk_overallocate, upload_size, daemon_token_id, daemon_token, \
@@ -419,7 +425,15 @@ async fn a_whole_panel_comes_across_and_wings_keeps_working(app: Application) ->
         .assert_ok();
 
     assert!(report.notes.iter().any(|note| note.contains("being moved")));
-    assert!(report.notes.iter().any(|note| note.contains("1 panel settings")));
+    assert!(report.notes.iter().any(|note| note.contains("1 other panel settings")));
+    let settings = app::settings::Settings::load().await?;
+    assert_eq!(settings.name(), "Old Panel");
+    let smtp = settings.smtp()?;
+    assert_eq!(smtp.host.as_deref(), Some("smtp.old.example"));
+    assert_eq!(smtp.port, Some(587));
+    assert_eq!(smtp.encryption.as_deref(), Some("starttls"));
+    assert_eq!(smtp.password.as_deref(), Some("smtp-pass"));
+    assert_eq!(settings.from().email(), "panel@old.example");
     assert!(report.counts.contains(&("servers", 1)));
 
     Ok(())

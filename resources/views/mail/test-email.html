@@ -1,0 +1,6 @@
+{% extends "laravel::mail.message" %}
+
+{% block content %}
+    <h1>Mail works</h1>
+    <p>Hi {{ name }}, this is the test email you asked for from {{ app_name }}'s mail settings. If you can read it, the panel can send email.</p>
+{% endblock %}

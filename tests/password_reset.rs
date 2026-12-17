@@ -1,3 +1,4 @@
+use app::mail::Branded;
 use app::models::User;
 use laravel::auth::ResetPasswordEmail;
 use laravel::hash;
@@ -14,9 +15,9 @@ async fn users_can_reset_their_password_from_the_emailed_link(app: Application) 
         .await
         .assert_no_content();
 
-    let emails = mail.queued::<ResetPasswordEmail>();
+    let emails = mail.queued::<Branded<ResetPasswordEmail>>();
     assert_eq!(emails.len(), 1);
-    let email = emails[0].mailable();
+    let email = &emails[0].mailable().mail;
     assert!(emails[0].has_to(&user.email));
     assert!(
         email
@@ -51,7 +52,8 @@ async fn unknown_emails_get_the_same_response_and_no_email(app: Application) {
         .await
         .assert_no_content();
 
-    mail.assert_queued_times::<ResetPasswordEmail>(0).assert_nothing_sent();
+    mail.assert_queued_times::<Branded<ResetPasswordEmail>>(0)
+        .assert_nothing_sent();
 }
 
 #[laravel::test]

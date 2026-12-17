@@ -19,6 +19,7 @@ pub mod schedules;
 #[path = "../database/seeders/mod.rs"]
 pub mod seeders;
 pub mod servers;
+pub mod settings;
 pub mod smtp;
 pub mod testing;
 pub mod transfers;

@@ -5,5 +5,6 @@ pub mod locations;
 pub mod mounts;
 pub mod nodes;
 pub mod servers;
+pub mod settings;
 pub mod tags;
 pub mod users;
