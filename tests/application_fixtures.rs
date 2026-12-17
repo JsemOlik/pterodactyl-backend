@@ -14,11 +14,13 @@ use app::models::{
 };
 use laravel::db::{self, Json};
 use laravel::hash::PasswordHash;
+use laravel::http::client;
+use laravel::mail;
 use laravel::model::row;
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 const CREATED: &str = "2026-01-02T03:04:05Z";
 const UPDATED: &str = "2026-02-03T04:05:06Z";
@@ -838,6 +840,15 @@ fn relative_links(value: &mut Value) {
     match value {
         Value::Array(items) => items.iter_mut().for_each(relative_links),
         Value::Object(map) => {
+            if let Some(resource) = map.get_mut("meta").and_then(|meta| meta.get_mut("resource"))
+                && let Some(text) = resource.as_str()
+            {
+                *resource = text
+                    .find("/api/")
+                    .map_or(text, |start| &text[start..])
+                    .to_owned()
+                    .into();
+            }
             if let Some(links) = map.get_mut("links").and_then(Value::as_object_mut) {
                 for link in links.values_mut() {
                     if let Some(text) = link.as_str() {
@@ -909,10 +920,12 @@ async fn responses_match_the_old_panels(app: Application) -> laravel::Result<()>
         let exchanges: Vec<Value> = serde_json::from_str(&text).unwrap();
         for exchange in exchanges {
             let request = exchange["request"].as_str().unwrap();
+            let Some(uri) = request.strip_prefix("GET ") else {
+                continue;
+            };
             if SKIPPED.contains(&request) {
                 continue;
             }
-            let uri = request.strip_prefix("GET ").unwrap();
             let response = app.get(uri).token(token(id)).await;
             checked += 1;
 
@@ -944,4 +957,133 @@ async fn responses_match_the_old_panels(app: Application) -> laravel::Result<()>
         failures.join("\n\n")
     );
     Ok(())
+}
+
+/// When the old panel recorded its writes.
+const NOW: &str = "2026-03-04T05:06:07Z";
+
+/// The node the old panel's write scenarios send (`applicationWrites()` there).
+fn node_body() -> Value {
+    json!({
+        "name": "node-gamma", "description": "Created through the API", "location_id": 1, "public": true,
+        "fqdn": "localhost", "scheme": "https", "behind_proxy": false, "maintenance_mode": false, "memory": 2048,
+        "memory_overallocate": 0, "disk": 20480, "disk_overallocate": 0, "upload_size": 100, "daemon_listen": 8080,
+        "daemon_sftp": 2022, "daemon_base": "/var/lib/pterodactyl/volumes"
+    })
+}
+
+fn user_body() -> Value {
+    json!({
+        "username": "owner", "email": "owner@example.test", "first_name": "Olivia", "last_name": "Owner",
+        "language": "en"
+    })
+}
+
+fn merged(mut body: Value, extra: Value) -> Value {
+    body.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+    body
+}
+
+/// Replays one of the old panel's write fixtures, sending `body`, against a fresh copy of its dataset. Rows the
+/// request creates get ids from 1001, as they did there.
+async fn replay_write(app: &Application, file: &str, body: Value) -> laravel::Result<()> {
+    world().await?;
+    key(1, 1, Scopes::full()).await?;
+    for table in ["users", "locations", "nodes"] {
+        db::query!("SELECT setval(pg_get_serial_sequence({table}, 'id'), 1000)")
+            .scalar::<i64>()
+            .await?;
+    }
+    app.travel_to(NOW.parse::<Timestamp>().unwrap());
+    let _wings = client::fake().with("*", 204);
+    let _mail = mail::fake();
+
+    let text = fs::read_to_string(format!("tests/fixtures/application-api/{file}.json")).unwrap();
+    let exchanges: Vec<Value> = serde_json::from_str(&text).unwrap();
+    for exchange in exchanges {
+        let request = exchange["request"].as_str().unwrap();
+        let (method, uri) = request.split_once(' ').unwrap();
+        let pending = match method {
+            "POST" => app.post(uri),
+            "PATCH" => app.patch(uri),
+            other => panic!("no write method {other}"),
+        };
+        let response = pending.token(token(1)).json(body.clone()).await;
+
+        let status = exchange["status"].as_u64().unwrap();
+        assert_eq!(
+            u64::from(response.status().as_u16()),
+            status,
+            "{request}: {}",
+            response.text()
+        );
+        let mut want = expected(exchange["body"].clone());
+        let mut got = response.json();
+        // Rows the request creates have a fresh UUID.
+        if want["attributes"]["id"] == 1001 && want["attributes"].get("uuid").is_some() {
+            want["attributes"]["uuid"] = got["attributes"]["uuid"].clone();
+        }
+        relative_links(&mut want);
+        relative_links(&mut got);
+        let mut found = Vec::new();
+        differences("", &want, &got, &mut found);
+        assert!(found.is_empty(), "{request}:\n  {}", found.join("\n  "));
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn creating_a_location_matches(app: Application) -> laravel::Result<()> {
+    replay_write(
+        &app,
+        "locations.store",
+        json!({ "short": "ap-south", "long": "Asia Pacific \"South\"" }),
+    )
+    .await
+}
+
+#[laravel::test]
+async fn updating_a_location_matches(app: Application) -> laravel::Result<()> {
+    replay_write(
+        &app,
+        "locations.update",
+        json!({ "short": "us-east-1", "long": "US East (renamed)" }),
+    )
+    .await
+}
+
+#[laravel::test]
+async fn creating_a_node_matches(app: Application) -> laravel::Result<()> {
+    replay_write(&app, "nodes.store", node_body()).await
+}
+
+#[laravel::test]
+async fn updating_a_node_matches(app: Application) -> laravel::Result<()> {
+    let body = merged(node_body(), json!({ "name": "node-alpha-renamed", "memory": 16384 }));
+    replay_write(&app, "nodes.update", body).await
+}
+
+#[laravel::test]
+async fn creating_a_user_matches(app: Application) -> laravel::Result<()> {
+    let body = json!({
+        "username": "created", "email": "created@example.test", "first_name": "Cre", "last_name": "Ated",
+        "external_id": "ext-created"
+    });
+    replay_write(&app, "users.store", body).await
+}
+
+#[laravel::test]
+async fn updating_a_user_matches(app: Application) -> laravel::Result<()> {
+    replay_write(&app, "users.update", user_body()).await
+}
+
+#[laravel::test]
+async fn updating_a_user_with_an_include_in_the_body_matches(app: Application) -> laravel::Result<()> {
+    replay_write(
+        &app,
+        "users.update.body-include",
+        merged(user_body(), json!({ "include": "servers" })),
+    )
+    .await
 }

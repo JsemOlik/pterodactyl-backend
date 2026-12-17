@@ -29,7 +29,7 @@ pub use egg::{DockerImage, Egg, EggFactory, EggKind};
 pub use egg_variable::{EggVariable, EggVariableFactory, RESERVED_VARIABLES};
 pub use location::{Location, LocationFactory};
 pub use mount::{Mount, MountFactory, normalize_path};
-pub use node::{Configuration, DEFAULT_DAEMON_BASE, Node, NodeFactory, Scheme, daemon_token};
+pub use node::{Configuration, DEFAULT_DAEMON_BASE, Node, NodeFactory, Scheme, checked_fqdn, daemon_token};
 pub use recovery_code::RecoveryCode;
 pub use schedule::{Cron, POWER_SIGNALS, Schedule, ScheduleFactory, Task, TaskAction, TaskFactory};
 pub use server::{Server, ServerFactory, ServerStatus};

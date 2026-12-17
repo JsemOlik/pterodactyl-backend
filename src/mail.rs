@@ -9,3 +9,13 @@ pub struct SubuserInvitation {
     pub server: String,
     pub url: String,
 }
+
+/// Sent when an account is made for someone through the application API. `url` signs them in, or, for an
+/// account made without a password, lets them choose one.
+#[derive(Mailable)]
+#[mail(subject = "Your new account")]
+pub struct AccountCreated {
+    pub username: String,
+    pub url: String,
+    pub choose_password: bool,
+}

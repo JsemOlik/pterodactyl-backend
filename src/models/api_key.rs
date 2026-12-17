@@ -86,6 +86,19 @@ pub enum Resource {
     ServerDatabases,
 }
 
+impl Resource {
+    pub const ALL: [Resource; 8] = [
+        Resource::Servers,
+        Resource::Nodes,
+        Resource::Allocations,
+        Resource::Users,
+        Resource::Locations,
+        Resource::Eggs,
+        Resource::DatabaseHosts,
+        Resource::ServerDatabases,
+    ];
+}
+
 impl Scopes {
     pub fn full() -> Self {
         Self {

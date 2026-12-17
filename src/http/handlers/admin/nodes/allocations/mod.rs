@@ -1,16 +1,14 @@
 use std::net::IpAddr;
 
-use laravel::db::{self, values};
 use laravel::http::NoContent;
 use laravel::model::update;
 use laravel::pagination::Paginator;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
-use laravel::validation::invalid;
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use crate::models::{Allocation, ExpandError, MAX_ALLOCATIONS, Node};
+use crate::models::{Allocation, Node};
 use crate::openapi::Page;
 
 pub mod batch;
@@ -142,48 +140,7 @@ pub async fn store(
     node: Node,
     Valid(input): Valid<StoreAllocations>,
 ) -> laravel::Result<(StatusCode, Json<CreatedAllocations>)> {
-    let addresses = match Allocation::addresses(&input.ip) {
-        Ok(addresses) => addresses,
-        Err(ExpandError::Ip(message) | ExpandError::Ports(message)) => invalid!(ip => message),
-    };
-    let ports = match Allocation::ports(&input.ports) {
-        Ok(ports) => ports,
-        Err(ExpandError::Ip(message) | ExpandError::Ports(message)) => invalid!(ports => message),
-    };
-    let total = addresses.len() * ports.len();
-    if total > MAX_ALLOCATIONS {
-        invalid!(ports => format!("That's {total} allocations; add at most {MAX_ALLOCATIONS} at a time."));
-    }
-
-    let alias = input
-        .ip_alias
-        .as_deref()
-        .map(str::trim)
-        .filter(|alias| !alias.is_empty());
-    let now = Timestamp::now();
-    let rows: Vec<_> = addresses
-        .iter()
-        .flat_map(|ip| ports.iter().map(move |port| (ip, port)))
-        .map(|(ip, port)| {
-            values! {
-                node_id: node.id,
-                ip: ip.to_string(),
-                ip_alias: alias,
-                port: i32::from(*port),
-                created_at: now,
-                updated_at: now,
-            }
-        })
-        .collect();
-
-    let created = db::transaction(async |_| {
-        let mut created = 0;
-        for chunk in rows.chunks(1000) {
-            created += db::table("allocations").insert_or_ignore(chunk.to_vec()).await?;
-        }
-        Ok(created)
-    })
-    .await?;
+    let created = Allocation::add(&node, &input.ip, &input.ports, input.ip_alias.as_deref()).await?;
 
     Ok((StatusCode::CREATED, Json(CreatedAllocations { created })))
 }

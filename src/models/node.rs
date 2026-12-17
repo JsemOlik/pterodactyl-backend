@@ -6,7 +6,11 @@ use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use laravel::validation::invalid;
+use url::Host;
+
 use crate::models::{Allocation, Location, Mount, Server};
+use crate::wings;
 
 pub const DEFAULT_DAEMON_BASE: &str = "/var/lib/pterodactyl/volumes";
 const TOKEN_ID_LENGTH: usize = 16;
@@ -77,6 +81,19 @@ fn fits(capacity: u64, overallocate: i32, used: u64, wanted: u64) -> bool {
     used.saturating_add(wanted) <= capacity.saturating_mul(100 + percent) / 100
 }
 
+/// A node's address, lowercased, once it's checked to be one Wings can be reached at.
+pub fn checked_fqdn(fqdn: &str, scheme: Scheme, behind_proxy: bool) -> laravel::Result<String> {
+    let fqdn = fqdn.trim().to_lowercase();
+
+    match Host::parse(&fqdn) {
+        Err(_) => invalid!(fqdn => "Enter a domain name or an IP address, without a scheme or port."),
+        Ok(Host::Ipv4(_) | Host::Ipv6(_)) if scheme == Scheme::Https && !behind_proxy => {
+            invalid!(fqdn => "HTTPS needs a domain name: certificates aren't issued for IP addresses.")
+        }
+        Ok(_) => Ok(fqdn),
+    }
+}
+
 /// A fresh `(token_id, token)` pair for Wings.
 pub fn daemon_token() -> (String, String) {
     (
@@ -123,6 +140,23 @@ impl Node {
 
         Ok(fits(node.memory, node.memory_overallocate, used_memory, memory)
             && fits(node.disk, node.disk_overallocate, used_disk, disk))
+    }
+
+    /// Sends Wings its new configuration, reaching it where it listened before the change (`previous`) but at
+    /// the new address, which may be the fix for a wrong one. Whether Wings took it: the change is saved either
+    /// way, and Wings picks it up once its `config.yml` is updated and it's restarted.
+    pub async fn push_configuration(&self, previous: &Node) -> laravel::Result<bool> {
+        let mut reach = previous.clone();
+        reach.fqdn.clone_from(&self.fqdn);
+        let configuration = self.configuration(&laravel::config().app.url).await?;
+
+        match wings::update_configuration(&reach, &configuration).await {
+            Ok(()) => Ok(true),
+            Err(error) => {
+                tracing::warn!(node = self.id, %error, "couldn't send the new configuration to Wings");
+                Ok(false)
+            }
+        }
     }
 
     /// Where the panel reaches Wings' HTTP API, like `https://node1.example.com:8080`.

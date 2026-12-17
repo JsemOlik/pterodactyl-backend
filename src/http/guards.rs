@@ -47,6 +47,11 @@ impl ApplicationCaller {
         }
     }
 
+    /// Whether the key may make or change root admins: only one that may change everything, as in the old panel.
+    pub fn can_manage_administrators(&self) -> bool {
+        Resource::ALL.iter().all(|resource| self.can(*resource, Access::Write))
+    }
+
     pub fn scopes(&self) -> Scopes {
         match self.key.kind {
             KeyKind::Account => Scopes::full(),

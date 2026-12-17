@@ -1,0 +1,22 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Welcome to {{ app_name }}</h1>
+    <p>An account was made for you. Your username is <strong>{{ username }}</strong>.</p>
+
+    {% if choose_password %}
+        <p>Choose a password to sign in.</p>
+        {{ mail.button("Choose a password", url) }}
+    {% else %}
+        {{ mail.button("Sign in", url) }}
+    {% endif %}
+
+    <p>If you weren't expecting this, you can ignore this email.</p>
+{% endblock %}
+
+{% block subcopy %}
+    {% call mail.subcopy() %}
+        If the button doesn't work, paste this link into your browser: {{ url }}
+    {% endcall %}
+{% endblock %}

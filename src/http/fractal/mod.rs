@@ -106,6 +106,31 @@ pub fn page<T>(paginator: &Paginator<T>, items: Vec<Value>) -> Value {
 
 /// A single resource as a view, store or update returns it: with the old panel's `extensions`, which this
 /// panel has none of.
+/// Whether the request's key may change `resource`. Writes check it before validating, as the old panel did.
+pub async fn may_write(request: &Request, resource: Resource) -> laravel::Result<bool> {
+    Ok(request
+        .user::<ApplicationCaller>()
+        .await?
+        .is_some_and(|caller| caller.can(resource, Access::Write)))
+}
+
+/// The `include` of a write: the old panel read it from the query string or the body.
+pub fn write_include<'a>(query: Option<&'a str>, body: Option<&'a str>) -> Option<&'a str> {
+    query.or(body)
+}
+
+/// A resource just created: `201`, with a link to view it in `meta.resource`.
+pub fn created(resource: Value, path: &str) -> (StatusCode, Json<Value>) {
+    let Json(mut resource) = single(resource);
+    let url = format!(
+        "{}/api/application/{path}",
+        laravel::config().app.url.trim_end_matches('/')
+    );
+    resource["meta"] = json!({ "resource": url });
+
+    (StatusCode::CREATED, Json(resource))
+}
+
 pub fn single(mut resource: Value) -> Json<Value> {
     if let Some(attributes) = resource.get_mut("attributes").and_then(Value::as_object_mut) {
         attributes.insert("extensions".into(), json!({}));
