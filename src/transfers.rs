@@ -108,6 +108,9 @@ pub async fn complete(transfer: &ServerTransfer) -> laravel::Result<()> {
             .lock_for_update()
             .first_or_fail()
             .await?;
+        if !finish(transfer, true).await? {
+            return Err(laravel::abort_with(409, "The transfer has already ended."));
+        }
         Allocation::query()
             .filter(Allocation::id.is_in(transfer.old_allocation_ids()) & Allocation::server_id.eq(server.id))
             .update()
@@ -118,7 +121,6 @@ pub async fn complete(transfer: &ServerTransfer) -> laravel::Result<()> {
             allocation_id: transfer.new_allocation_id,
         })
         .await?;
-        finish(transfer, true).await?;
 
         Ok(server)
     })
@@ -139,24 +141,30 @@ pub async fn complete(transfer: &ServerTransfer) -> laravel::Result<()> {
 }
 
 /// The transfer didn't work: the server stays where it was, and the allocations held on the new node are let go.
+/// Cancelling makes Wings report a failure too, so a transfer that has already ended is left alone.
 pub async fn fail(transfer: &ServerTransfer) -> laravel::Result<()> {
     db::transaction(async |_| {
+        if !finish(transfer, false).await? {
+            return Ok(());
+        }
         Allocation::query()
             .filter(Allocation::id.is_in(transfer.new_allocation_ids()) & Allocation::server_id.eq(transfer.server_id))
             .update()
             .server_id(None::<u64>)
             .await?;
-        finish(transfer, false).await
+
+        Ok(())
     })
     .await
 }
 
-async fn finish(transfer: &ServerTransfer, successful: bool) -> laravel::Result<()> {
-    ServerTransfer::query()
-        .filter(ServerTransfer::id.eq(transfer.id))
+/// Records how the transfer ended, unless it already has; returns whether this call did.
+async fn finish(transfer: &ServerTransfer, successful: bool) -> laravel::Result<bool> {
+    let ended = ServerTransfer::query()
+        .filter(ServerTransfer::id.eq(transfer.id) & ServerTransfer::successful.is_null())
         .update()
         .successful(Some(successful))
         .await?;
 
-    Ok(())
+    Ok(ended > 0)
 }

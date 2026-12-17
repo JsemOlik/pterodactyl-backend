@@ -337,3 +337,26 @@ async fn a_moving_server_is_off_limits(app: Application) -> laravel::Result<()> 
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_late_report_leaves_a_finished_transfer_alone(app: Application) -> laravel::Result<()> {
+    let setup = setup().await?;
+    let transfer = start(&app, &setup).await?;
+    let _wings = client::fake().with("*", 204);
+    app.post(format!("/api/remote/servers/{}/transfer/success", setup.server.uuid))
+        .token(wings_token(&setup.new_node))
+        .await
+        .assert_no_content();
+
+    // As when a cancel and Wings' own report of it cross.
+    app::transfers::fail(&transfer).await?;
+    assert!(app::transfers::complete(&transfer).await.is_err());
+
+    let server = Server::find_or_fail(setup.server.id).await?;
+    assert_eq!(server.node_id, setup.new_node.id);
+    assert_eq!(holder(&setup.new[0]).await?, Some(server.id));
+    assert_eq!(holder(&setup.new[1]).await?, Some(server.id));
+    assert_eq!(ServerTransfer::find_or_fail(transfer.id).await?.successful, Some(true));
+
+    Ok(())
+}
