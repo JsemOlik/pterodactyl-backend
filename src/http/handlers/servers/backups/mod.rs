@@ -20,6 +20,7 @@ use crate::config::backups::Backups;
 use crate::http::server_access::{ClientServer, ServerAccess};
 use crate::models::{Backup, BackupDisk, Server};
 use crate::permissions::Permission;
+use crate::s3::{self, Bucket};
 use crate::wings;
 
 #[derive(Serialize, ToSchema)]
@@ -138,6 +139,10 @@ pub async fn store(
     if server.backup_limit <= 0 {
         return Err(laravel::abort_with(409, "This server can't have backups."));
     }
+    let disk = backups.disk();
+    if disk == BackupDisk::S3 {
+        Bucket::from_config(&backups)?;
+    }
 
     // Counted per server and kept when backups are deleted, so deleting can't get around it.
     let throttle = (backups.throttle_period > 0 && backups.throttle_limit > 0).then(|| {
@@ -189,7 +194,7 @@ pub async fn store(
             uuid: laravel::str::uuid(),
             name: &name,
             ignored_files: laravel::db::Json(ignored_files.clone()),
-            disk: BackupDisk::Wings,
+            disk,
             is_locked: input.is_locked,
         })
         .await
@@ -258,6 +263,7 @@ pub async fn show(access: ClientServer, Params(params): Params<BackupParams>) ->
 )]
 pub async fn destroy(
     access: ClientServer,
+    backups: Section<Backups>,
     Params(params): Params<BackupParams>,
     request: Request,
 ) -> laravel::Result<NoContent> {
@@ -271,12 +277,22 @@ pub async fn destroy(
         ));
     }
 
-    // The archive goes first, so the row stays if the node refuses.
+    // The archive goes first, so the row stays if the node or bucket refuses.
     match backup.disk {
         BackupDisk::Wings => wings::delete_backup(&access.node, &access.server, &backup)
             .await
             .map_err(|error| wings::error(&access.node, &access.server, error))?,
-        BackupDisk::S3 => return Err(laravel::abort_with(501, "S3 backups aren't supported yet.")),
+        BackupDisk::S3 => {
+            let bucket = Bucket::from_config(&backups)?;
+            let key = backup.object_key(&access.server);
+            if let (true, Some(upload_id)) = (backup.is_pending(), &backup.upload_id) {
+                // Best effort: S3 drops abandoned parts by itself if the bucket has a lifecycle rule for it.
+                if let Err(error) = bucket.abort_multipart_upload(&key, upload_id).await {
+                    tracing::warn!(backup = backup.id, %error, "couldn't abort a backup's upload");
+                }
+            }
+            bucket.delete_object(&key).await.map_err(s3::error)?;
+        }
     }
     let (name, failed) = (backup.name.clone(), backup.is_failed());
     backup.delete().await?;

@@ -3666,11 +3666,13 @@ name = "pterodactyl-backend"
 version = "0.1.0"
 dependencies = [
  "hex",
+ "hmac 0.13.0",
  "ipnet",
  "jsonwebtoken",
  "laravel-rust",
  "lettre",
  "mimalloc",
+ "percent-encoding",
  "regex",
  "serde",
  "serde_json",

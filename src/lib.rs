@@ -11,6 +11,7 @@ pub mod openapi;
 pub mod permissions;
 pub mod ptdl;
 pub mod routes;
+pub mod s3;
 #[path = "../database/seeders/mod.rs"]
 pub mod seeders;
 pub mod smtp;

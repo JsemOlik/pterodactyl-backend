@@ -11,6 +11,7 @@ pub fn configure() -> ApplicationBuilder {
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_envs([
             ("APP_NAME", "Pterodactyl"),
+            ("APP_BACKUP_DRIVER", "wings"),
             ("FRONTEND_URL", "http://localhost:3000"),
             ("APP_ENV", "testing"),
             ("APP_DEBUG", "true"),
