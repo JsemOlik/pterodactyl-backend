@@ -100,6 +100,43 @@ fn file(
     sign(node, &claims)
 }
 
+#[derive(Serialize)]
+pub struct BackupClaims {
+    iss: String,
+    aud: Vec<String>,
+    jti: String,
+    iat: i64,
+    nbf: i64,
+    exp: i64,
+    /// Wings accepts each backup token once.
+    unique_id: String,
+    scope: &'static str,
+    user_uuid: String,
+    server_uuid: String,
+    backup_uuid: String,
+}
+
+/// A one-time token for downloading a backup stored on the node, valid for fifteen minutes.
+pub fn backup_download(node: &Node, user: &User, server_uuid: Uuid, backup_uuid: Uuid) -> laravel::Result<String> {
+    let now = laravel::now().timestamp().as_second();
+    let claims = BackupClaims {
+        iss: laravel::config().app.url.clone(),
+        aud: vec![node.connection_address()],
+        jti: jti(user, server_uuid),
+        // Ahead of now for the same reason as the websocket token.
+        iat: now + 1,
+        nbf: now - 300,
+        exp: now + 900,
+        unique_id: laravel::str::random(16),
+        scope: "backup-download",
+        user_uuid: user.uuid.to_string(),
+        server_uuid: server_uuid.to_string(),
+        backup_uuid: backup_uuid.to_string(),
+    };
+
+    sign(node, &claims)
+}
+
 /// The id Wings denies a user's websocket tokens for a server by. It stays the same for every token the user gets
 /// for that server, so one deny covers all of them.
 pub fn jti(user: &User, server_uuid: Uuid) -> String {

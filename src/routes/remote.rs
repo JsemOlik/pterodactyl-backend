@@ -18,6 +18,8 @@ pub fn routes(route: &mut Router) {
             route.post("/servers/{uuid}/install", remote::server_install::store);
             route.post("/sftp/auth", remote::sftp_auth::store);
             route.post("/activity", remote::activity::store);
+            route.post("/backups/{uuid}", remote::backups::store);
+            route.post("/backups/{uuid}/restore", remote::backups::restore);
         });
 
     route

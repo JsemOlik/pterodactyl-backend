@@ -10,7 +10,35 @@ use laravel::str::Uuid;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::models::{Configuration, Node, Server};
+use crate::models::{Backup, Configuration, Node, Server};
+
+/// The response for a failed request to Wings. Wings' own refusals (a missing file, a path outside the server, a full
+/// disk) keep their status and message; Wings failing gives a 502 with what it said, and no answer a 502 saying so.
+pub fn error(node: &Node, server: &Server, error: client::Error) -> laravel::Error {
+    #[derive(Deserialize)]
+    struct WingsError {
+        error: String,
+    }
+
+    tracing::warn!(server = server.id, %error, "a request to Wings failed");
+    let client::Error::Status(response) = &error else {
+        return laravel::abort_with(502, format!("Couldn't reach Wings on {}.", node.name));
+    };
+    let message = response.json::<WingsError>().map(|body| body.error).ok();
+    match response.status().as_u16() {
+        status @ (400 | 404 | 409 | 413 | 422) => laravel::abort_with(
+            if status == 400 { 422 } else { status },
+            message.unwrap_or_else(|| "Wings refused the request.".to_owned()),
+        ),
+        _ => laravel::abort_with(
+            502,
+            match message {
+                Some(message) => format!("Wings on {} couldn't do that: {message}", node.name),
+                None => format!("Wings on {} couldn't do that.", node.name),
+            },
+        ),
+    }
+}
 
 /// A request to the node's Wings, signed with its token.
 fn wings(node: &Node) -> PendingRequest {
@@ -144,4 +172,49 @@ pub async fn send_command(node: &Node, server: &Server, command: &str) -> Result
         .await?;
 
     Ok(())
+}
+
+/// Starts a backup. Wings archives the files in the background and reports back to `/api/remote/backups/{uuid}`.
+pub async fn create_backup(node: &Node, server: &Server, backup: &Backup) -> Result<(), client::Error> {
+    wings(node)
+        .post(format!("/api/servers/{}/backup", server.uuid))
+        .json(serde_json::json!({
+            "adapter": backup.disk.adapter(),
+            "uuid": backup.uuid,
+            "ignore": backup.ignored_files.0.join("\n"),
+        }))
+        .await?;
+
+    Ok(())
+}
+
+/// Replaces the server's files with the backup's. `download_url` is where Wings fetches an S3 backup from.
+pub async fn restore_backup(
+    node: &Node,
+    server: &Server,
+    backup: &Backup,
+    truncate: bool,
+    download_url: Option<&str>,
+) -> Result<(), client::Error> {
+    wings(node)
+        .post(format!("/api/servers/{}/backup/{}/restore", server.uuid, backup.uuid))
+        .json(serde_json::json!({
+            "adapter": backup.disk.adapter(),
+            "truncate_directory": truncate,
+            "download_url": download_url.unwrap_or_default(),
+        }))
+        .await?;
+
+    Ok(())
+}
+
+/// Deletes a backup stored on the node. One Wings doesn't have is already gone.
+pub async fn delete_backup(node: &Node, server: &Server, backup: &Backup) -> Result<(), client::Error> {
+    match wings(node)
+        .delete(format!("/api/servers/{}/backup/{}", server.uuid, backup.uuid))
+        .await
+    {
+        Err(client::Error::Status(response)) if response.status() == 404 => Ok(()),
+        result => result.map(|_| ()),
+    }
 }

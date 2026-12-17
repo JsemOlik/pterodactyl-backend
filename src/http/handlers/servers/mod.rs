@@ -18,6 +18,7 @@ use crate::permissions::Permission;
 
 pub mod activity;
 pub mod allocations;
+pub mod backups;
 pub mod command;
 pub mod files;
 pub mod image;
