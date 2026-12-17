@@ -1,3 +1,4 @@
+use laravel::config::Section;
 use laravel::http::NoContent;
 use laravel::model::update;
 use laravel::prelude::*;
@@ -5,9 +6,11 @@ use laravel::validation::ValidRequest;
 use utoipa::ToSchema;
 
 use super::{BackupParams, find};
+use crate::config::backups::Backups;
 use crate::http::server_access::ClientServer;
 use crate::models::{BackupDisk, ServerStatus};
 use crate::permissions::Permission;
+use crate::s3::Bucket;
 use crate::wings;
 
 #[laravel::input]
@@ -39,6 +42,7 @@ pub struct RestoreBackup {
 )]
 pub async fn store(
     mut access: ClientServer,
+    backups: Section<Backups>,
     Params(params): Params<BackupParams>,
     input: ValidRequest<RestoreBackup>,
 ) -> laravel::Result<NoContent> {
@@ -47,9 +51,13 @@ pub async fn store(
     if !backup.is_complete() {
         return Err(laravel::abort_with(409, "Only finished backups can be restored."));
     }
-    if backup.disk == BackupDisk::S3 {
-        return Err(laravel::abort_with(501, "S3 backups aren't supported yet."));
-    }
+    // Wings waits up to two minutes for the server to stop before it downloads, so the link outlives that.
+    let download_url = match backup.disk {
+        BackupDisk::Wings => None,
+        BackupDisk::S3 => {
+            Some(Bucket::from_config(&backups)?.download_url(&backup.object_key(&access.server), 15 * 60))
+        }
+    };
 
     let node = access.node.clone();
     let server = &mut access.server;
@@ -57,7 +65,7 @@ pub async fn store(
         status: Some(ServerStatus::RestoringBackup)
     })
     .await?;
-    if let Err(error) = wings::restore_backup(&node, server, &backup, input.truncate, None).await {
+    if let Err(error) = wings::restore_backup(&node, server, &backup, input.truncate, download_url.as_deref()).await {
         update!(server {
             status: None::<ServerStatus>
         })

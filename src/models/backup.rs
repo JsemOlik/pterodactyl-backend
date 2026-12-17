@@ -55,6 +55,11 @@ pub struct Backup {
 }
 
 impl Backup {
+    /// Where an S3 backup's archive is kept in the bucket: `{server}/{backup}.tar.gz`, like the PHP panel.
+    pub fn object_key(&self, server: &Server) -> String {
+        format!("{}/{}.tar.gz", server.uuid, self.uuid)
+    }
+
     /// Wings hasn't reported back yet.
     pub fn is_pending(&self) -> bool {
         self.completed_at.is_none()

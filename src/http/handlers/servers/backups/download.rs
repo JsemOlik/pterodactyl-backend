@@ -1,10 +1,13 @@
+use laravel::config::Section;
 use laravel::prelude::*;
 
 use super::{BackupParams, find};
+use crate::config::backups::Backups;
 use crate::http::handlers::servers::files::download::SignedUrl;
 use crate::http::server_access::ClientServer;
 use crate::models::BackupDisk;
 use crate::permissions::Permission;
+use crate::s3::Bucket;
 use crate::wings::jwt;
 
 /// Get a one-time URL to download a finished backup.
@@ -25,6 +28,7 @@ use crate::wings::jwt;
 )]
 pub async fn show(
     access: ClientServer,
+    backups: Section<Backups>,
     Params(params): Params<BackupParams>,
     request: Request,
 ) -> laravel::Result<Json<SignedUrl>> {
@@ -39,7 +43,7 @@ pub async fn show(
             let token = jwt::backup_download(&access.node, &access.user, access.server.uuid, backup.uuid)?;
             format!("{}/download/backup?token={token}", access.node.connection_address())
         }
-        BackupDisk::S3 => return Err(laravel::abort_with(501, "S3 backups aren't supported yet.")),
+        BackupDisk::S3 => Bucket::from_config(&backups)?.download_url(&backup.object_key(&access.server), 5 * 60),
     };
     access
         .activity("server:backup.download", &request)
