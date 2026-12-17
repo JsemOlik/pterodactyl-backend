@@ -87,6 +87,30 @@ pub fn routes(route: &mut Router) {
                 servers::backups::restore::store,
             );
 
+            route.get("/servers/{server}/schedules", servers::schedules::index);
+            route
+                .post("/servers/{server}/schedules", servers::schedules::store)
+                .middleware(Throttle::per(10, 1.minutes()).bucket("schedule-create"));
+            route.get("/servers/{server}/schedules/{schedule}", servers::schedules::show);
+            route.patch("/servers/{server}/schedules/{schedule}", servers::schedules::update);
+            route.delete("/servers/{server}/schedules/{schedule}", servers::schedules::destroy);
+            route.post(
+                "/servers/{server}/schedules/{schedule}/run",
+                servers::schedules::run::store,
+            );
+            route.post(
+                "/servers/{server}/schedules/{schedule}/tasks",
+                servers::schedules::tasks::store,
+            );
+            route.patch(
+                "/servers/{server}/schedules/{schedule}/tasks/{task}",
+                servers::schedules::tasks::update,
+            );
+            route.delete(
+                "/servers/{server}/schedules/{schedule}/tasks/{task}",
+                servers::schedules::tasks::destroy,
+            );
+
             route.prefix("/servers/{server}/files").group(|route| {
                 route.get("/list", servers::files::index);
                 route.get("/contents", servers::files::contents::show);

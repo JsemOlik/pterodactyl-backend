@@ -12,6 +12,7 @@ name = "app"
 [dependencies]
 hex = "0.4.3"
 hmac = "0.13"
+cronexpr = "1.7"
 ipnet = "2"
 jsonwebtoken = { version = "12.0.0", default-features = false, features = ["rust_crypto"] }
 laravel-rust = { version = "0.3", default-features = false, features = ["minijinja", "database-postgres", "redis", "sqs"] }

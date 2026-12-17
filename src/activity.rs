@@ -1,13 +1,13 @@
 //! Records what happened, by whom, from where, and to what, for the activity feeds.
 
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr};
 
 use laravel::http::Request;
 use laravel::model::create;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use crate::models::{ActivityLog, ActivityLogSubject, Backup, Server, User};
+use crate::models::{ActivityLog, ActivityLogSubject, Backup, Schedule, Server, Task, User};
 
 /// A record an activity entry can be about.
 pub trait Subject {
@@ -26,6 +26,22 @@ impl Subject for User {
 
 impl Subject for Server {
     const TYPE: &'static str = "server";
+
+    fn subject_id(&self) -> u64 {
+        self.id
+    }
+}
+
+impl Subject for Schedule {
+    const TYPE: &'static str = "schedule";
+
+    fn subject_id(&self) -> u64 {
+        self.id
+    }
+}
+
+impl Subject for Task {
+    const TYPE: &'static str = "task";
 
     fn subject_id(&self) -> u64 {
         self.id
@@ -55,6 +71,18 @@ impl Activity {
         Self {
             event,
             ip: request.ip(),
+            actor_id: None,
+            properties: Map::new(),
+            subjects: Vec::new(),
+        }
+    }
+
+    /// Starts an entry for something the panel did by itself, like a schedule's run. It has no actor, and comes
+    /// from the panel's own address, as in the PHP panel.
+    pub fn system(event: &'static str) -> Self {
+        Self {
+            event,
+            ip: IpAddr::V4(Ipv4Addr::LOCALHOST),
             actor_id: None,
             properties: Map::new(),
             subjects: Vec::new(),

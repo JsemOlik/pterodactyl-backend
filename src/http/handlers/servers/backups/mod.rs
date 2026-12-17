@@ -5,23 +5,19 @@ pub mod lock;
 pub mod restore;
 
 use laravel::config::Section;
-use laravel::db;
 use laravel::http::NoContent;
-use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::rate_limit::{self, Limit};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::ValidRequest;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::backups::{self, Started};
 use crate::config::backups::Backups;
 use crate::http::server_access::{ClientServer, ServerAccess};
-use crate::models::{Backup, BackupDisk, Server};
+use crate::models::{Backup, BackupDisk};
 use crate::permissions::Permission;
-use crate::s3::{self, Bucket};
-use crate::wings;
 
 #[derive(Serialize, ToSchema)]
 #[schema(as = Backup)]
@@ -131,92 +127,27 @@ pub struct NewBackup {
 )]
 pub async fn store(
     access: ClientServer,
-    backups: Section<Backups>,
+    config: Section<Backups>,
     input: ValidRequest<NewBackup>,
 ) -> laravel::Result<(StatusCode, Json<BackupResource>)> {
     access.authorize(Permission::BackupCreate)?;
-    let server = &access.server;
-    if server.backup_limit <= 0 {
-        return Err(laravel::abort_with(409, "This server can't have backups."));
-    }
-    let disk = backups.disk();
-    if disk == BackupDisk::S3 {
-        Bucket::from_config(&backups)?;
-    }
-
-    // Counted per server and kept when backups are deleted, so deleting can't get around it.
-    let throttle = (backups.throttle_period > 0 && backups.throttle_limit > 0).then(|| {
-        (
-            format!("backups:{}", server.id),
-            Limit::per(backups.throttle_limit, backups.throttle_period.seconds()),
-        )
-    });
-    if let Some((key, limit)) = &throttle {
-        rate_limit::check(key, *limit).await??;
-    }
-
-    let name = input
-        .name
-        .as_deref()
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-        .map(ToOwned::to_owned)
-        .unwrap_or_else(|| format!("Backup at {}", laravel::now().strftime("%Y-%m-%d %H:%M:%S UTC")));
-    let ignored_files: Vec<String> = input
-        .ignored_files
-        .iter()
-        .map(|pattern| pattern.trim().to_owned())
-        .collect();
-
-    let mut backup = db::transaction(async |_| {
-        // One backup decision per server at a time, so two requests can't both take the last slot.
-        Server::query()
-            .filter(Server::id.eq(server.id))
-            .lock_for_update()
-            .first()
-            .await?;
-        let used = Backup::query()
-            .filter(Backup::server_id.eq(server.id) & (Backup::completed_at.is_null() | Backup::is_successful.eq(true)))
-            .count()
-            .await?;
-        if used >= u64::try_from(server.backup_limit).unwrap_or(0) {
-            return Err(laravel::abort_with(
-                409,
-                format!(
-                    "This server can have {} backups at most. Delete one to make room.",
-                    server.backup_limit
-                ),
-            ));
-        }
-
-        create!(Backup {
-            server_id: server.id,
-            uuid: laravel::str::uuid(),
-            name: &name,
-            ignored_files: laravel::db::Json(ignored_files.clone()),
-            disk,
+    let (input, request) = input.into_parts();
+    let Started { backup, rotated } = backups::start(
+        &config,
+        &access.node,
+        &access.server,
+        backups::NewBackup {
+            name: input.name,
             is_locked: input.is_locked,
-        })
-        .await
-    })
+            ignored_files: input.ignored_files,
+        },
+        false,
+    )
     .await?;
-
-    if let Err(error) = wings::create_backup(&access.node, server, &backup).await {
-        // The same state Wings reports for a backup that failed.
-        update!(backup {
-            is_successful: false,
-            is_locked: false,
-            completed_at: Some(Timestamp::now()),
-        })
-        .await?;
-        return Err(wings::error(&access.node, server, error));
-    }
-    if let Some((key, limit)) = &throttle {
-        rate_limit::hit(key, *limit).await?;
-    }
+    debug_assert!(rotated.is_empty());
 
     access
-        .activity("server:backup.start", input.request())
+        .activity("server:backup.start", &request)
         .subject(&backup)
         .property("name", &backup.name)
         .property("locked", backup.is_locked)
@@ -263,7 +194,7 @@ pub async fn show(access: ClientServer, Params(params): Params<BackupParams>) ->
 )]
 pub async fn destroy(
     access: ClientServer,
-    backups: Section<Backups>,
+    config: Section<Backups>,
     Params(params): Params<BackupParams>,
     request: Request,
 ) -> laravel::Result<NoContent> {
@@ -277,25 +208,8 @@ pub async fn destroy(
         ));
     }
 
-    // The archive goes first, so the row stays if the node or bucket refuses.
-    match backup.disk {
-        BackupDisk::Wings => wings::delete_backup(&access.node, &access.server, &backup)
-            .await
-            .map_err(|error| wings::error(&access.node, &access.server, error))?,
-        BackupDisk::S3 => {
-            let bucket = Bucket::from_config(&backups)?;
-            let key = backup.object_key(&access.server);
-            if let (true, Some(upload_id)) = (backup.is_pending(), &backup.upload_id) {
-                // Best effort: S3 drops abandoned parts by itself if the bucket has a lifecycle rule for it.
-                if let Err(error) = bucket.abort_multipart_upload(&key, upload_id).await {
-                    tracing::warn!(backup = backup.id, %error, "couldn't abort a backup's upload");
-                }
-            }
-            bucket.delete_object(&key).await.map_err(s3::error)?;
-        }
-    }
     let (name, failed) = (backup.name.clone(), backup.is_failed());
-    backup.delete().await?;
+    backups::delete(&config, &access.node, &access.server, backup).await?;
 
     access
         .activity("server:backup.delete", &request)

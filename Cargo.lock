@@ -3665,6 +3665,7 @@ dependencies = [
 name = "pterodactyl-backend"
 version = "0.1.0"
 dependencies = [
+ "cronexpr",
  "hex",
  "hmac 0.13.0",
  "ipnet",
