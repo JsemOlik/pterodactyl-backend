@@ -7,3 +7,4 @@ pub mod server_install;
 pub mod servers;
 pub mod servers_reset;
 pub mod sftp_auth;
+pub mod transfers;

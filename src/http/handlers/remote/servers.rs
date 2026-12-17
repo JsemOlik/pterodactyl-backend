@@ -3,7 +3,7 @@ use serde::Serialize;
 
 use laravel::str::Uuid;
 
-use crate::models::{Node, Server};
+use crate::models::{Node, Server, ServerTransfer};
 use crate::wings;
 use crate::wings::server::RawServer;
 
@@ -69,12 +69,13 @@ pub async fn index(
     }))
 }
 
-/// One server's configuration, which Wings fetches before starting or installing it.
+/// One server's configuration, which Wings fetches before starting or installing it. While the server moves, the
+/// node it's moving to fetches it too.
 pub async fn show(
     Authenticated(node): Authenticated<Node>,
     Params(uuid): Params<String>,
 ) -> laravel::Result<Json<RawServer>> {
-    let server = find_on_node(&node, &uuid).await?;
+    let server = find_for_node(&node, &uuid).await?;
     let mut servers = wings::server::load(vec![server]).await?;
 
     Ok(Json(servers.remove(0)))
@@ -82,16 +83,34 @@ pub async fn show(
 
 /// The server with this UUID (or short id), which must be on the calling node.
 pub async fn find_on_node(node: &Node, uuid: &str) -> laravel::Result<Server> {
+    let server = find(uuid).await?;
+    if server.node_id != node.id {
+        return Err(laravel::abort_with(403, "This node doesn't run that server."));
+    }
+
+    Ok(server)
+}
+
+/// The server with this UUID (or short id), on the calling node or moving to it.
+async fn find_for_node(node: &Node, uuid: &str) -> laravel::Result<Server> {
+    let server = find(uuid).await?;
+    if server.node_id == node.id {
+        return Ok(server);
+    }
+    match ServerTransfer::active(server.id).await? {
+        Some(transfer) if transfer.new_node_id == node.id => Ok(server),
+        _ => Err(laravel::abort_with(403, "This node doesn't run that server.")),
+    }
+}
+
+/// The server with this UUID or short id.
+pub async fn find(uuid: &str) -> laravel::Result<Server> {
     let server = match uuid.parse::<Uuid>() {
         Ok(uuid) => Server::first_where(Server::uuid.eq(uuid)).await?,
         Err(_) => Server::first_where(Server::short_id.eq(uuid)).await?,
     };
 
-    match server {
-        Some(server) if server.node_id == node.id => Ok(server),
-        Some(_) => Err(laravel::abort_with(403, "This node doesn't run that server.")),
-        None => Err(laravel::abort_with(404, "The server doesn't exist.")),
-    }
+    server.ok_or_else(|| laravel::abort_with(404, "The server doesn't exist."))
 }
 
 #[cfg(test)]

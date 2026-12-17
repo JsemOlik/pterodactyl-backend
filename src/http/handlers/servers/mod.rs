@@ -1,6 +1,6 @@
 //! The servers a user can see, and what they can do with them.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 
 use laravel::model::update;
@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::http::server_access::{ClientServer, ServerAccess};
-use crate::models::{Egg, Server, ServerStatus, Subuser};
+use crate::models::{Egg, Server, ServerStatus, ServerTransfer, Subuser};
 use crate::openapi::Page;
 use crate::permissions::Permission;
 
@@ -82,6 +82,8 @@ pub struct ServerResource {
     pub is_owner: bool,
     pub node: String,
     pub is_node_under_maintenance: bool,
+    /// Moving to another node. Only root admins can use it meanwhile, to watch.
+    pub is_transferring: bool,
     pub sftp: Sftp,
     pub allocation: PrimaryAllocation,
     pub limits: Limits,
@@ -105,6 +107,7 @@ impl ServerResource {
             is_owner: access.is_owner(),
             node: node.name.clone(),
             is_node_under_maintenance: node.maintenance_mode,
+            is_transferring: access.transferring,
             sftp: Sftp {
                 host: node.fqdn.clone(),
                 port: node.daemon_sftp,
@@ -187,6 +190,14 @@ pub async fn index(
         .map(|subuser| (subuser.server_id, subuser.permissions.0))
         .collect();
 
+    // Few servers are ever moving at once, so one query covers the page.
+    let transferring: HashSet<u64> = ServerTransfer::query()
+        .filter(ServerTransfer::successful.is_null())
+        .pluck(ServerTransfer::server_id)
+        .await?
+        .into_iter()
+        .collect();
+
     let servers = Server::query()
         .when(!everything, |query| {
             query.filter(Server::owner_id.eq(user.id) | Server::subusers.exists_where(Subuser::user_id.eq(user.id)))
@@ -209,6 +220,7 @@ pub async fn index(
                 node: crate::models::Node::clone(&server.node),
                 user: user.clone(),
                 subuser_permissions: (!full_access).then(|| shared.get(&server.id).cloned().unwrap_or_default()),
+                transferring: transferring.contains(&server.id),
                 server,
             };
             ServerResource::new(&access, &access.server)

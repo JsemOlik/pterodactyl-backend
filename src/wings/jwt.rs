@@ -137,6 +137,38 @@ pub fn backup_download(node: &Node, user: &User, server_uuid: Uuid, backup_uuid:
     sign(node, &claims)
 }
 
+#[derive(Serialize)]
+pub struct TransferClaims {
+    iss: String,
+    aud: Vec<String>,
+    jti: String,
+    iat: i64,
+    nbf: i64,
+    exp: i64,
+    /// The server being sent.
+    sub: String,
+    scope: &'static str,
+}
+
+/// The token the old node's Wings shows the new node's when it sends the server, signed with the new node's key.
+/// It lasts fifteen minutes, which is how long the old node has to start sending.
+pub fn transfer(target: &Node, server_uuid: Uuid) -> laravel::Result<String> {
+    let now = laravel::now().timestamp().as_second();
+    let claims = TransferClaims {
+        iss: laravel::config().app.url.clone(),
+        aud: vec![target.connection_address()],
+        jti: server_uuid.to_string(),
+        // Ahead of now for the same reason as the websocket token.
+        iat: now + 1,
+        nbf: now - 300,
+        exp: now + 900,
+        sub: server_uuid.to_string(),
+        scope: "transfer",
+    };
+
+    sign(target, &claims)
+}
+
 /// The id Wings denies a user's websocket tokens for a server by. It stays the same for every token the user gets
 /// for that server, so one deny covers all of them.
 pub fn jti(user: &User, server_uuid: Uuid) -> String {

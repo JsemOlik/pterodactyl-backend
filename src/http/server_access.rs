@@ -9,7 +9,7 @@ use laravel::str::Uuid;
 use serde::Deserialize;
 
 use crate::activity::Activity;
-use crate::models::{Node, Server, ServerStatus, Subuser, User};
+use crate::models::{Node, Server, ServerStatus, ServerTransfer, Subuser, User};
 use crate::permissions::{ADMIN_WEBSOCKET, ALL, Permission};
 
 /// A server the user may see, in any state, as its owner, a root admin, or a subuser. Most routes take
@@ -20,6 +20,8 @@ pub struct ServerAccess {
     pub user: User,
     /// What a subuser was given. `None` for the owner and root admins, who may do everything.
     pub subuser_permissions: Option<Vec<Permission>>,
+    /// Whether the server is moving to another node.
+    pub transferring: bool,
 }
 
 /// A server the user may see that's installed, not suspended, and on a node that isn't in maintenance.
@@ -96,11 +98,14 @@ impl ServerAccess {
             }
         };
 
+        let transferring = ServerTransfer::active(server.id).await?.is_some();
+
         Ok(Some(Self {
             server,
             node,
             user,
             subuser_permissions,
+            transferring,
         }))
     }
 
@@ -108,6 +113,9 @@ impl ServerAccess {
     pub fn conflict(&self) -> Option<&'static str> {
         if self.node.maintenance_mode {
             return Some("The server's node is in maintenance, so the server can't be used right now.");
+        }
+        if self.transferring {
+            return Some("This server is moving to another node. It can be used again once it's there.");
         }
         match self.server.status {
             None => None,
