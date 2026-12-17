@@ -989,7 +989,7 @@ fn merged(mut body: Value, extra: Value) -> Value {
 async fn replay_write(app: &Application, file: &str, body: Value) -> laravel::Result<()> {
     world().await?;
     key(1, 1, Scopes::full()).await?;
-    for table in ["users", "locations", "nodes"] {
+    for table in ["users", "locations", "nodes", "servers", "server_variables"] {
         db::query!("SELECT setval(pg_get_serial_sequence({table}, 'id'), 1000)")
             .scalar::<i64>()
             .await?;
@@ -1019,9 +1019,12 @@ async fn replay_write(app: &Application, file: &str, body: Value) -> laravel::Re
         );
         let mut want = expected(exchange["body"].clone());
         let mut got = response.json();
-        // Rows the request creates have a fresh UUID.
-        if want["attributes"]["id"] == 1001 && want["attributes"].get("uuid").is_some() {
-            want["attributes"]["uuid"] = got["attributes"]["uuid"].clone();
+        // Rows the request creates have a fresh UUID, which a server also shows in its identifier and environment.
+        if want["attributes"]["id"] == 1001
+            && let (Some(old), Some(new)) = (want["attributes"]["uuid"].as_str(), got["attributes"]["uuid"].as_str())
+        {
+            let text = want.to_string().replace(old, new).replace(&old[..8], &new[..8]);
+            want = serde_json::from_str(&text).unwrap();
         }
         relative_links(&mut want);
         relative_links(&mut got);
@@ -1086,4 +1089,48 @@ async fn updating_a_user_with_an_include_in_the_body_matches(app: Application) -
         merged(user_body(), json!({ "include": "servers" })),
     )
     .await
+}
+
+fn environment() -> Value {
+    json!({ "SERVER_JARFILE": "server.jar", "BUILD_NUMBER": "42", "HIDDEN_TOKEN": "abc" })
+}
+
+#[laravel::test]
+async fn creating_a_server_matches(app: Application) -> laravel::Result<()> {
+    let body = json!({
+        "name": "Created Server", "description": "Created through the API", "external_id": "ext-created", "user": 2,
+        "egg": 1, "docker_image": "ghcr.io/pterodactyl/yolks:java_21", "startup": "java -jar {{SERVER_JARFILE}}",
+        "environment": environment(),
+        "limits": { "memory": 512, "swap": 0, "disk": 1024, "io": 500, "cpu": 100 },
+        "feature_limits": { "databases": 1, "allocations": 2, "backups": 3 },
+        "allocation": { "default": 4, "additional": [5] }, "start_on_completion": false
+    });
+    replay_write(&app, "servers.store", body).await
+}
+
+#[laravel::test]
+async fn changing_a_servers_details_matches(app: Application) -> laravel::Result<()> {
+    let body = json!({
+        "name": "Survival Renamed", "user": 3, "external_id": "ext-survival-2", "description": "Renamed via API"
+    });
+    replay_write(&app, "servers/details.update", body).await
+}
+
+#[laravel::test]
+async fn changing_a_servers_build_matches(app: Application) -> laravel::Result<()> {
+    let body = json!({
+        "allocation": 1, "add_allocations": [4], "remove_allocations": [2],
+        "limits": { "memory": 4096, "swap": 0, "io": 500, "cpu": 300, "disk": 20480, "threads": "0-1" },
+        "feature_limits": { "databases": 6, "backups": 7, "allocations": 8 }
+    });
+    replay_write(&app, "servers/build.update", body).await
+}
+
+#[laravel::test]
+async fn changing_a_servers_startup_matches(app: Application) -> laravel::Result<()> {
+    let body = json!({
+        "startup": "java -jar {{SERVER_JARFILE}}", "environment": merged(environment(), json!({ "SERVER_JARFILE": "renamed.jar" })),
+        "egg": 1, "image": "ghcr.io/pterodactyl/yolks:java_17", "skip_scripts": true
+    });
+    replay_write(&app, "servers/startup.update", body).await
 }

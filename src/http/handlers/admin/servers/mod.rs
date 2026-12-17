@@ -1,9 +1,8 @@
 use std::collections::HashMap;
 use std::net::IpAddr;
 
-use laravel::db;
 use laravel::http::NoContent;
-use laravel::model::{create, update};
+use laravel::model::update;
 use laravel::pagination::Paginator;
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -12,11 +11,9 @@ use laravel::validation::invalid;
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use crate::databases;
-use crate::models::{
-    Allocation, Database, Egg, Location, Node, Server, ServerStatus, ServerTransfer, ServerVariable, User,
-};
+use crate::models::{Allocation, Egg, Location, Server, ServerStatus, ServerTransfer, User};
 use crate::openapi::Page;
+use crate::servers::{self, NewServer, Undeployable, free_allocations};
 use crate::variable_rules::resolve_environment;
 use crate::wings;
 
@@ -452,86 +449,37 @@ pub async fn store(Valid(input): Valid<StoreServer>) -> laravel::Result<(StatusC
     )?;
     let (primary, additional) = allocations_for(&input).await?;
 
-    let (uuid, short_id) = Server::new_identity();
-    let server = db::transaction(async |_| {
-        let server = create!(Server {
-            uuid,
-            short_id: &short_id,
-            external_id: input.external_id.clone().filter(|id| !id.trim().is_empty()),
-            node_id: primary.node_id,
-            owner_id: input.owner_id,
-            egg_id: egg.id,
-            allocation_id: primary.id,
-            name: input.name.trim(),
-            description: input.description.clone().unwrap_or_default(),
-            status: Some(ServerStatus::Installing),
-            skip_scripts: input.skip_scripts,
-            memory: input.memory,
-            swap: input.swap.unwrap_or(0),
-            disk: input.disk,
-            io: input.io.unwrap_or(500),
-            cpu: input.cpu.unwrap_or(0),
-            threads: input.threads.clone().filter(|threads| !threads.is_empty()),
-            oom_disabled: input.oom_disabled.unwrap_or(true),
-            startup: input
-                .startup
-                .clone()
-                .filter(|startup| !startup.trim().is_empty())
-                .unwrap_or_else(|| egg.startup.clone()),
-            image: &image,
-            allocation_limit: input.allocation_limit.unwrap_or(0),
-            database_limit: input.database_limit.unwrap_or(0),
-            backup_limit: input.backup_limit.unwrap_or(0),
-        })
-        .await?;
-
-        let ids: Vec<u64> = std::iter::once(primary.id)
-            .chain(additional.iter().map(|a| a.id))
-            .collect();
-        let claimed = Allocation::query()
-            .filter(Allocation::id.is_in(ids.clone()) & Allocation::server_id.is_null())
-            .update()
-            .server_id(Some(server.id))
-            .await?;
-        if claimed != ids.len() as u64 {
-            invalid!(allocation_id => "Another server just took one of these allocations. Pick again.");
-        }
-
-        save_variables(server.id, &values).await?;
-
-        Ok(server)
+    let server = servers::create(NewServer {
+        name: input.name.trim().to_owned(),
+        description: input.description.clone().unwrap_or_default(),
+        external_id: input.external_id.clone().filter(|id| !id.trim().is_empty()),
+        owner_id: input.owner_id,
+        egg_id: egg.id,
+        startup: input
+            .startup
+            .clone()
+            .filter(|startup| !startup.trim().is_empty())
+            .unwrap_or_else(|| egg.startup.clone()),
+        image,
+        skip_scripts: input.skip_scripts,
+        oom_disabled: input.oom_disabled.unwrap_or(true),
+        memory: input.memory,
+        swap: input.swap.unwrap_or(0),
+        disk: input.disk,
+        io: input.io.unwrap_or(500),
+        cpu: input.cpu.unwrap_or(0),
+        threads: input.threads.clone().filter(|threads| !threads.is_empty()),
+        allocation_limit: input.allocation_limit.unwrap_or(0),
+        database_limit: input.database_limit.unwrap_or(0),
+        backup_limit: input.backup_limit.unwrap_or(0),
+        variables: values,
+        primary,
+        additional,
+        start_on_completion: input.start_on_completion,
     })
     .await?;
 
-    let node = Node::find_or_fail(server.node_id).await?;
-    if let Err(error) = wings::create_server(&node, &server, input.start_on_completion).await {
-        tracing::warn!(server = server.id, %error, "Wings couldn't create the server");
-        Server::query().filter(Server::id.eq(server.id)).delete().await?;
-        return Err(laravel::abort_with(
-            502,
-            format!("Couldn't reach Wings on {}, so the server wasn't created.", node.name),
-        ));
-    }
-
     Ok((StatusCode::CREATED, Json(find(server.id).await?)))
-}
-
-/// Replaces the server's variable values.
-async fn save_variables(server_id: u64, values: &[(u64, String)]) -> laravel::Result<()> {
-    ServerVariable::query()
-        .filter(ServerVariable::server_id.eq(server_id))
-        .delete()
-        .await?;
-    for (variable_id, value) in values {
-        create!(ServerVariable {
-            server_id,
-            variable_id: *variable_id,
-            value,
-        })
-        .await?;
-    }
-
-    Ok(())
 }
 
 /// The primary allocation and any additional ones, which must be free and on the same node.
@@ -544,7 +492,21 @@ async fn allocations_for(input: &StoreServer) -> laravel::Result<(Allocation, Ve
             }
             allocation
         }
-        (None, Some(deployment)) => deploy(input.memory, input.disk, &deployment.location_ids).await?,
+        (None, Some(deployment)) => {
+            let deployment = servers::Deployment {
+                location_ids: &deployment.location_ids,
+                ..servers::Deployment::default()
+            };
+            match servers::deploy(input.memory, input.disk, &deployment).await? {
+                Ok(allocation) => allocation,
+                Err(Undeployable::NoNode) => invalid!(
+                    "deployment.location_ids" => "No public node in these locations has enough memory and disk left."
+                ),
+                Err(Undeployable::NoAllocation) => {
+                    invalid!("deployment.location_ids" => "The nodes with room have no free allocations.")
+                }
+            }
+        }
         (None, None) => invalid!(allocation_id => "Pick an allocation, or let the panel deploy the server."),
     };
 
@@ -557,48 +519,6 @@ async fn allocations_for(input: &StoreServer) -> laravel::Result<(Allocation, Ve
     .await?;
 
     Ok((primary, additional))
-}
-
-/// The allocations `ids` names, which must be free and on `node_id`. Ids in `skip` are left out.
-async fn free_allocations(field: &str, ids: &[u64], node_id: u64, skip: &[u64]) -> laravel::Result<Vec<Allocation>> {
-    let mut allocations = Vec::new();
-    for (index, id) in ids.iter().enumerate() {
-        if skip.contains(id) || allocations.iter().any(|a: &Allocation| a.id == *id) {
-            continue;
-        }
-        let allocation = Allocation::find_or_fail(*id).await?;
-        if allocation.node_id != node_id {
-            invalid!(format!("{field}.{index}") => "This allocation is on another node.");
-        }
-        if allocation.server_id.is_some() {
-            invalid!(format!("{field}.{index}") => "Another server uses this allocation.");
-        }
-        allocations.push(allocation);
-    }
-
-    Ok(allocations)
-}
-
-/// A free allocation on a random node with room for the server.
-async fn deploy(memory: u64, disk: u64, location_ids: &[u64]) -> laravel::Result<Allocation> {
-    let nodes: Vec<u64> = Node::viable(memory, disk, location_ids)
-        .await?
-        .into_iter()
-        .map(|node| node.id)
-        .collect();
-    if nodes.is_empty() {
-        invalid!("deployment.location_ids" => "No public node in these locations has enough memory and disk left.");
-    }
-
-    match Allocation::query()
-        .filter(Allocation::node_id.is_in(nodes) & Allocation::server_id.is_null())
-        .order_by(db::random())
-        .first()
-        .await?
-    {
-        Some(allocation) => Ok(allocation),
-        None => invalid!("deployment.location_ids" => "The nodes with room have no free allocations."),
-    }
 }
 
 #[laravel::input]
@@ -659,14 +579,7 @@ pub async fn update(mut server: Server, Valid(input): Valid<UpdateDetails>) -> l
 /// Has Wings fetch the server's new configuration, then returns the server.
 async fn synced(id: u64) -> laravel::Result<UpdatedServer> {
     let server = Server::find_or_fail(id).await?;
-    let node = Node::find_or_fail(server.node_id).await?;
-    let wings_synced = match wings::sync_server(&node, &server).await {
-        Ok(()) => true,
-        Err(error) => {
-            tracing::warn!(server = id, %error, "couldn't sync the server with Wings");
-            false
-        }
-    };
+    let wings_synced = servers::sync(&server).await?;
 
     Ok(UpdatedServer {
         server: find(id).await?,
@@ -704,39 +617,7 @@ pub async fn destroy(server: Server, Query(query): Query<DeleteServer>) -> larav
             "The server is moving to another node. Cancel the move first.",
         ));
     }
-    let node = Node::find_or_fail(server.node_id).await?;
-    if let Err(error) = wings::delete_server(&node, &server).await {
-        tracing::warn!(server = server.id, %error, "Wings couldn't delete the server");
-        if !query.force {
-            return Err(laravel::abort_with(
-                502,
-                format!(
-                    "Couldn't reach Wings on {}. Delete it anyway to leave its files on the node.",
-                    node.name
-                ),
-            ));
-        }
-    }
-
-    // Its databases go from their hosts too. The rows go with the server either way.
-    let databases = Database::query()
-        .filter(Database::server_id.eq(server.id))
-        .get()
-        .await?;
-    for database in databases {
-        let name = database.database.clone();
-        if let Err(error) = databases::delete(database).await {
-            tracing::warn!(server = server.id, database = name, %error, "couldn't delete a server's database");
-            if !query.force {
-                return Err(laravel::abort_with(
-                    502,
-                    format!("Couldn't delete the database {name} from its host. Delete it anyway to leave it there."),
-                ));
-            }
-        }
-    }
-
-    Server::query().filter(Server::id.eq(server.id)).delete().await?;
+    servers::delete(server, query.force).await?;
 
     Ok(NoContent)
 }

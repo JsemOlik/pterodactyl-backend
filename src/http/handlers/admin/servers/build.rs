@@ -4,8 +4,9 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use utoipa::ToSchema;
 
-use super::{UpdatedServer, free_allocations, synced};
+use super::{UpdatedServer, synced};
 use crate::models::{Allocation, Server};
+use crate::servers::free_allocations;
 
 #[laravel::input]
 #[validate(authenticated)]

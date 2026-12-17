@@ -37,7 +37,7 @@ pub async fn index(
     {
         invalid.add("egg", "The selected egg is invalid.");
     }
-    let tags = deploy_tags(&query.tags, &mut invalid).await?;
+    let tags = deploy_tags("tags", &query.tags, &mut invalid).await?;
     if !invalid.is_empty() {
         return Err(invalid.into());
     }
@@ -76,7 +76,11 @@ pub async fn index(
 
 /// The tags these IDs or slugs name. One that names none is an error, unless it's only digits, which the old
 /// panel let through.
-async fn deploy_tags(submitted: &[String], invalid: &mut InvalidInput) -> laravel::Result<Vec<Tag>> {
+pub(super) async fn deploy_tags(
+    field: &str,
+    submitted: &[String],
+    invalid: &mut InvalidInput,
+) -> laravel::Result<Vec<Tag>> {
     let mut wanted: Vec<&str> = Vec::new();
     for tag in submitted.iter().map(|tag| tag.trim()).filter(|tag| !tag.is_empty()) {
         if !wanted.contains(&tag) {
@@ -98,7 +102,7 @@ async fn deploy_tags(submitted: &[String], invalid: &mut InvalidInput) -> larave
             .iter()
             .any(|tag| tag.id.to_string() == value || tag.slug.eq_ignore_ascii_case(value));
         if !known && !value.chars().all(|character| character.is_ascii_digit()) {
-            invalid.add("tags", format!("The node tag '{value}' does not exist."));
+            invalid.add(field, format!("The node tag '{value}' does not exist."));
         }
     }
 

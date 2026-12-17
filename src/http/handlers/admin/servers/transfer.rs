@@ -2,8 +2,9 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use utoipa::ToSchema;
 
-use super::{ServerResource, find, free_allocations};
+use super::{ServerResource, find};
 use crate::models::{Allocation, Node, Server, ServerTransfer};
+use crate::servers::free_allocations;
 use crate::{transfers, wings};
 
 #[laravel::input]

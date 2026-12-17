@@ -1,10 +1,8 @@
-use laravel::db;
-use laravel::model::update;
 use laravel::prelude::*;
 
 use super::{ServerResource, find};
-use crate::models::{Node, Server, ServerStatus};
-use crate::wings;
+use crate::models::{Server, ServerStatus};
+use crate::servers;
 
 /// Suspend a server: Wings stops it, and its owner and subusers lose access until it's unsuspended.
 #[utoipa::path(
@@ -31,7 +29,7 @@ pub async fn store(server: Server) -> laravel::Result<Json<ServerResource>> {
         _ => {}
     }
 
-    set_status(server, Some(ServerStatus::Suspended)).await
+    set_status(server, true).await
 }
 
 /// Unsuspend a server.
@@ -51,25 +49,12 @@ pub async fn destroy(server: Server) -> laravel::Result<Json<ServerResource>> {
         return Ok(Json(find(server.id).await?));
     }
 
-    set_status(server, None).await
+    set_status(server, false).await
 }
 
 /// Saves the status only once Wings has synced it.
-async fn set_status(mut server: Server, status: Option<ServerStatus>) -> laravel::Result<Json<ServerResource>> {
-    let node = Node::find_or_fail(server.node_id).await?;
-
-    db::transaction(async |_| {
-        update!(server { status }).await?;
-        if let Err(error) = wings::sync_server(&node, &server).await {
-            tracing::warn!(server = server.id, %error, "Wings couldn't apply the suspension");
-            return Err(laravel::abort_with(
-                502,
-                format!("Couldn't reach Wings on {}, so nothing changed.", node.name),
-            ));
-        }
-        Ok(())
-    })
-    .await?;
-
-    Ok(Json(find(server.id).await?))
+async fn set_status(server: Server, suspended: bool) -> laravel::Result<Json<ServerResource>> {
+    let id = server.id;
+    servers::set_suspended(server, suspended).await?;
+    Ok(Json(find(id).await?))
 }

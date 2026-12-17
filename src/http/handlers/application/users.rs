@@ -11,7 +11,9 @@ use serde_json::Value;
 use crate::activity::Activity;
 use crate::config::frontend::frontend_url;
 use crate::http::fractal::transformers::split_name;
-use crate::http::fractal::{Fractal, created, may_write, page, per_page, single, transformers, write_include};
+use crate::http::fractal::{
+    Fractal, created, extended, may_write, page, per_page, single, transformers, write_include,
+};
 use crate::http::guards::ApplicationCaller;
 use crate::mail::AccountCreated;
 use crate::models::{Access, Resource, Server, User};
@@ -184,7 +186,7 @@ pub async fn store(
     let include = write_include(query.include.as_deref(), input.include.as_deref());
     let fractal = Fractal::new(caller, include);
     let mut rendered = transformers::users(&fractal, "", vec![user.clone()]).await?;
-    Ok(created(rendered.remove(0), &format!("users/{}", user.id)))
+    Ok(created(extended(rendered.remove(0)), &format!("users/{}", user.id)))
 }
 
 async fn welcome(passwords: &Passwords<User>, user: &User, choose_password: bool) -> laravel::Result<()> {

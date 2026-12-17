@@ -5,8 +5,9 @@ use laravel::model::update;
 use laravel::prelude::*;
 use utoipa::ToSchema;
 
-use super::{UpdatedServer, save_variables, synced};
+use super::{UpdatedServer, synced};
 use crate::models::{Egg, Server, ServerVariable};
+use crate::servers::save_variables;
 use crate::variable_rules::resolve_environment;
 
 #[laravel::input]
