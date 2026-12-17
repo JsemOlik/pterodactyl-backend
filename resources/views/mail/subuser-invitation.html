@@ -1,0 +1,20 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>You've been added to {{ server }}</h1>
+    <p>
+        An account was made for you on {{ app_name }} so you can help run the server <strong>{{ server }}</strong>.
+        Choose a password to sign in.
+    </p>
+
+    {{ mail.button("Choose a password", url) }}
+
+    <p>If you weren't expecting this, you can ignore this email.</p>
+{% endblock %}
+
+{% block subcopy %}
+    {% call mail.subcopy() %}
+        If the button doesn't work, paste this link into your browser: {{ url }}
+    {% endcall %}
+{% endblock %}

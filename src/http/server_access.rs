@@ -9,14 +9,17 @@ use laravel::str::Uuid;
 use serde::Deserialize;
 
 use crate::activity::Activity;
-use crate::models::{Node, Server, ServerStatus, User};
+use crate::models::{Node, Server, ServerStatus, Subuser, User};
 use crate::permissions::{ADMIN_WEBSOCKET, ALL, Permission};
 
-/// A server the user may see, in any state. Most routes take [`ClientServer`], which also needs it to be usable.
+/// A server the user may see, in any state, as its owner, a root admin, or a subuser. Most routes take
+/// [`ClientServer`], which also needs it to be usable.
 pub struct ServerAccess {
     pub server: Server,
     pub node: Node,
     pub user: User,
+    /// What a subuser was given. `None` for the owner and root admins, who may do everything.
+    pub subuser_permissions: Option<Vec<Permission>>,
 }
 
 /// A server the user may see that's installed, not suspended, and on a node that isn't in maintenance.
@@ -40,13 +43,16 @@ impl<S: Send + Sync> FromRequestParts<S> for ServerAccess {
             Err(_) => return Err(laravel::abort(404)),
         };
         let server = Server::query().filter(lookup).with(Server::node).first().await?;
-        // Someone else's server looks the same as one that doesn't exist.
-        let Some(server) = server.filter(|server| server.owner_id == user.id || user.root_admin) else {
-            return Err(laravel::abort(404));
+        let access = match server {
+            Some(server) => {
+                let node = Node::clone(&server.node);
+                Self::resolve(server, node, user).await?
+            }
+            None => None,
         };
-        let node = Node::clone(&server.node);
 
-        Ok(Self { server, node, user })
+        // Someone else's server looks the same as one that doesn't exist.
+        access.ok_or_else(|| laravel::abort(404))
     }
 }
 
@@ -78,6 +84,26 @@ impl std::ops::DerefMut for ClientServer {
 }
 
 impl ServerAccess {
+    /// The user's access to the server, or `None` when they're neither its owner, a root admin, nor a subuser.
+    pub async fn resolve(server: Server, node: Node, user: User) -> laravel::Result<Option<Self>> {
+        let subuser_permissions = if server.owner_id == user.id || user.root_admin {
+            None
+        } else {
+            let subuser = Subuser::first_where(Subuser::server_id.eq(server.id) & Subuser::user_id.eq(user.id)).await?;
+            match subuser {
+                Some(subuser) => Some(subuser.permissions.0),
+                None => return Ok(None),
+            }
+        };
+
+        Ok(Some(Self {
+            server,
+            node,
+            user,
+            subuser_permissions,
+        }))
+    }
+
     /// Why the server can't be used right now, if it can't.
     pub fn conflict(&self) -> Option<&'static str> {
         if self.node.maintenance_mode {
@@ -101,6 +127,9 @@ impl ServerAccess {
     /// The permission keys the user has, as Wings reads them. Owners and root admins have every one, and root
     /// admins also see admin-only websocket events.
     pub fn permissions(&self) -> Vec<String> {
+        if let Some(granted) = &self.subuser_permissions {
+            return granted.iter().map(|permission| permission.key()).collect();
+        }
         let mut permissions = vec![ALL.to_owned()];
         if self.user.root_admin {
             permissions.extend(ADMIN_WEBSOCKET.map(ToOwned::to_owned));
@@ -109,8 +138,14 @@ impl ServerAccess {
     }
 
     pub fn can(&self, permission: Permission) -> bool {
-        let key = permission.key();
-        self.permissions().iter().any(|held| held == ALL || *held == key)
+        self.subuser_permissions
+            .as_ref()
+            .is_none_or(|granted| granted.contains(&permission))
+    }
+
+    /// Owners and root admins, who may do everything, including giving any permission to a subuser.
+    pub fn has_full_access(&self) -> bool {
+        self.subuser_permissions.is_none()
     }
 
     pub fn authorize(&self, permission: Permission) -> laravel::Result<()> {

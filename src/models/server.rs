@@ -5,7 +5,7 @@ use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::models::{Allocation, Egg, Mount, Node, ServerVariable, User};
+use crate::models::{Allocation, Egg, Mount, Node, ServerVariable, Subuser, User};
 
 /// Why a server isn't running normally. A server with no status is installed and usable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum, ToSchema)]
@@ -72,6 +72,8 @@ pub struct Server {
     pub allocations: HasMany<Allocation>,
     #[has_many]
     pub variables: HasMany<ServerVariable>,
+    #[has_many]
+    pub subusers: HasMany<Subuser>,
     #[belongs_to_many]
     pub mounts: BelongsToMany<Mount>,
 }

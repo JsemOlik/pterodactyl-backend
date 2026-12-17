@@ -6,6 +6,7 @@ pub mod server;
 
 use laravel::http::client::{self, PendingRequest};
 use laravel::prelude::*;
+use laravel::str::Uuid;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -50,6 +51,16 @@ pub async fn create_server(node: &Node, server: &Server, start_on_completion: bo
             "uuid": server.uuid.to_string(),
             "start_on_completion": start_on_completion,
         }))
+        .await?;
+
+    Ok(())
+}
+
+/// Disconnects the user's websockets and SFTP sessions on these servers, so changed permissions take effect at once.
+pub async fn deauthorize_user(node: &Node, user: Uuid, servers: &[Uuid]) -> Result<(), client::Error> {
+    wings(node)
+        .post("/api/deauthorize-user")
+        .json(serde_json::json!({ "user": user, "servers": servers }))
         .await?;
 
     Ok(())

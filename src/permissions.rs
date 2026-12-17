@@ -1,9 +1,10 @@
 //! What a user may do on a server. The keys match the PHP panel's and Wings', which checks the websocket ones.
 
+use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Enum, ToSchema)]
 pub enum Permission {
     #[serde(rename = "websocket.connect")]
     WebsocketConnect,

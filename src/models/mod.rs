@@ -11,6 +11,7 @@ mod recovery_code;
 mod server;
 mod server_variable;
 mod ssh_key;
+mod subuser;
 mod tag;
 mod user;
 
@@ -27,5 +28,6 @@ pub use recovery_code::RecoveryCode;
 pub use server::{Server, ServerFactory, ServerStatus};
 pub use server_variable::ServerVariable;
 pub use ssh_key::{ParsedKey, SshKey, fingerprint};
+pub use subuser::Subuser;
 pub use tag::{Tag, TagFactory, slugify};
 pub use user::{User, UserFactory};

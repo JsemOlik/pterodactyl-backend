@@ -58,6 +58,14 @@ pub fn routes(route: &mut Router) {
                 servers::allocations::destroy,
             );
 
+            route.get("/servers/{server}/users", servers::subusers::index);
+            route
+                .post("/servers/{server}/users", servers::subusers::store)
+                .middleware(Throttle::per(10, 15.minutes()).bucket("subuser-create"));
+            route.get("/servers/{server}/users/{user}", servers::subusers::show);
+            route.patch("/servers/{server}/users/{user}", servers::subusers::update);
+            route.delete("/servers/{server}/users/{user}", servers::subusers::destroy);
+
             route.prefix("/servers/{server}/files").group(|route| {
                 route.get("/list", servers::files::index);
                 route.get("/contents", servers::files::contents::show);

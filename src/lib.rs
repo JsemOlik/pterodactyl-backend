@@ -4,6 +4,8 @@ pub mod catalog;
 pub mod config;
 mod console;
 pub mod http;
+pub mod jobs;
+pub mod mail;
 pub mod models;
 pub mod openapi;
 pub mod permissions;
