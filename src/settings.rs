@@ -1,0 +1,139 @@
+//! Panel settings admins change from the admin area, kept in the `settings` table. Anything left unset falls back
+//! to `.env`, so a panel that never saves a setting behaves as configured there.
+
+use laravel::cache;
+use laravel::mail::Address;
+use laravel::model::create;
+use laravel::prelude::*;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+
+use crate::models::Setting;
+use crate::smtp::SmtpConfig;
+
+const CACHE_KEY: &str = "panel-settings";
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct General {
+    /// Shown in the browser tab, emails and authenticator apps. `APP_NAME` when unset.
+    pub name: Option<String>,
+}
+
+/// How the `smtp` mailer reaches its server, and who emails are from.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Mail {
+    pub host: Option<String>,
+    pub port: Option<u16>,
+    /// `tls`, `starttls` or `none`.
+    pub encryption: Option<String>,
+    pub username: Option<String>,
+    /// Encrypted with the app key.
+    pub password: Option<String>,
+    pub from_address: Option<String>,
+    pub from_name: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Settings {
+    pub general: General,
+    /// Saved only once an admin changes the mail settings, so `.env` stays in charge until then.
+    pub mail: Option<Mail>,
+}
+
+impl Settings {
+    /// The current settings. They're cached, and every process sees a change as soon as it's saved.
+    pub async fn load() -> laravel::Result<Self> {
+        cache::remember(CACHE_KEY, 1.hour(), async || {
+            Ok(Self {
+                general: group("general").await?.unwrap_or_default(),
+                mail: group("mail").await?,
+            })
+        })
+        .await
+    }
+
+    pub async fn save_general(general: &General) -> laravel::Result<()> {
+        save("general", general).await
+    }
+
+    pub async fn save_mail(mail: &Mail) -> laravel::Result<()> {
+        save("mail", mail).await
+    }
+
+    pub fn name(&self) -> String {
+        self.general
+            .name
+            .clone()
+            .unwrap_or_else(|| laravel::config().app.name.clone())
+    }
+
+    /// The SMTP server to send through: the saved settings, or `.env`'s.
+    pub fn smtp(&self) -> laravel::Result<SmtpConfig> {
+        let env = laravel::config().section::<SmtpConfig>().clone();
+        let Some(mail) = &self.mail else {
+            return Ok(env);
+        };
+
+        Ok(SmtpConfig {
+            host: mail.host.clone(),
+            port: mail.port,
+            username: mail.username.clone(),
+            password: mail
+                .password
+                .as_deref()
+                .map(laravel::crypt::decrypt_string)
+                .transpose()?,
+            encryption: mail.encryption.clone(),
+        })
+    }
+
+    /// Who emails are from.
+    pub fn from(&self) -> Address {
+        let default = &laravel::config().mail.from;
+        let saved = self.mail.as_ref();
+        let email = saved
+            .and_then(|mail| mail.from_address.clone())
+            .unwrap_or_else(|| default.email().to_owned());
+        // A sender named after `APP_NAME`, as `.env.example` sets it, follows the panel's name when it's renamed.
+        let name = saved
+            .and_then(|mail| mail.from_name.clone())
+            .or_else(|| {
+                default
+                    .name()
+                    .filter(|name| *name != laravel::config().app.name)
+                    .map(str::to_owned)
+            })
+            .unwrap_or_else(|| self.name());
+
+        Address::new(email).with_name(name)
+    }
+}
+
+async fn group<T: DeserializeOwned>(key: &str) -> laravel::Result<Option<T>> {
+    let Some(row) = Setting::first_where(Setting::key.eq(key)).await? else {
+        return Ok(None);
+    };
+
+    Ok(Some(serde_json::from_value(row.value.0)?))
+}
+
+async fn save(key: &str, value: &impl Serialize) -> laravel::Result<()> {
+    let value = laravel::db::Json(serde_json::to_value(value)?);
+    match Setting::first_where(Setting::key.eq(key)).await? {
+        Some(row) => {
+            Setting::query()
+                .filter(Setting::id.eq(row.id))
+                .update()
+                .value(value)
+                .await?;
+        }
+        None => {
+            create!(Setting { key: key, value: value }).await?;
+        }
+    }
+    cache::forget(CACHE_KEY).await?;
+
+    Ok(())
+}

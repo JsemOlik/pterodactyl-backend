@@ -15,6 +15,8 @@ use std::fmt;
 
 use laravel::db::{self, AssertSqlSafe, Connection};
 
+use crate::settings::{General, Mail, Settings};
+
 pub use secrets::Secrets;
 
 /// The last migration of Pterodactyl Panel 1.11, the oldest release the importer reads.
@@ -182,16 +184,76 @@ pub async fn run(source: &Source) -> laravel::Result<Report> {
     Ok(report)
 }
 
-/// This panel has no settings to put them in yet.
+#[derive(db::FromRow)]
+struct OldSetting {
+    key: String,
+    value: Option<String>,
+}
+
+/// The settings that mean the same here: the panel's name and its SMTP server. The rest are counted in a note.
 async fn settings(source: &Source, report: &mut Report) -> laravel::Result<()> {
-    let count = db::query!(source.connection, "SELECT COUNT(*) FROM settings")
-        .scalar::<i64>()
-        .await?
-        .unwrap_or(0);
-    if count > 0 {
+    let rows = db::query!(source.connection, "SELECT `key`, value FROM settings")
+        .select_as::<OldSetting>()
+        .await?;
+    let mut values: std::collections::HashMap<String, String> = rows
+        .into_iter()
+        .filter_map(|row| {
+            let key = row.key.strip_prefix("settings::")?.to_owned();
+            // The old panel stored null as text.
+            let value = row
+                .value
+                .filter(|value| !matches!(value.to_lowercase().as_str(), "null" | "(null)"))?;
+            Some((key, value))
+        })
+        .collect();
+    let mut take = |key: &str| values.remove(key).filter(|value| !value.trim().is_empty());
+
+    if let Some(name) = take("app:name") {
+        Settings::save_general(&General { name: Some(name) }).await?;
+    }
+
+    let host = take("mail:mailers:smtp:host");
+    let port = take("mail:mailers:smtp:port").and_then(|port| port.parse().ok());
+    let encryption = take("mail:mailers:smtp:encryption");
+    let username = take("mail:mailers:smtp:username");
+    let password = take("mail:mailers:smtp:password");
+    let from_address = take("mail:from:address");
+    let from_name = take("mail:from:name");
+    if host.is_some() || from_address.is_some() {
+        let password = match password {
+            Some(password) => source
+                .decrypt(&password, || "SMTP password".to_owned())?
+                .filter(|password| !password.is_empty())
+                .as_deref()
+                .map(laravel::crypt::encrypt_string)
+                .transpose()?,
+            None => None,
+        };
+        Settings::save_mail(&Mail {
+            host,
+            port,
+            // Laravel PHP's `tls` meant STARTTLS, and `ssl` TLS from the first byte.
+            encryption: Some(
+                match encryption.as_deref().map(str::to_lowercase).as_deref() {
+                    Some("ssl") => "tls",
+                    Some("tls") => "starttls",
+                    _ => "none",
+                }
+                .to_owned(),
+            ),
+            username,
+            password,
+            from_address,
+            from_name,
+        })
+        .await?;
+    }
+
+    let left = values.len();
+    if left > 0 {
         report.note(format!(
-            "{count} panel settings (like its name and mail server) weren't copied. Set them in this panel's \
-             configuration."
+            "{left} other panel settings (like reCAPTCHA and 2FA requirements) weren't copied. Set them again in \
+             this panel's admin settings or configuration."
         ));
     }
 

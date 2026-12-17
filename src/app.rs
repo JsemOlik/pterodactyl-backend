@@ -8,7 +8,7 @@ use crate::http::fractal;
 use crate::http::middleware::{StartSessionUnlessBearer, VerifyCsrfUnlessBearer};
 use crate::models::User;
 use crate::routes;
-use crate::smtp::{SmtpConfig, SmtpTransport};
+use crate::smtp::SmtpTransport;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
 
@@ -44,9 +44,7 @@ pub fn configure() -> ApplicationBuilder {
             config.mail.add_mailer("smtp", MailerConfig::custom("smtp"));
         })
         .with_services(|app| {
-            app.mail().extend("smtp", async |app, _mailer| {
-                SmtpTransport::new(app.config().section::<SmtpConfig>())
-            });
+            app.mail().extend("smtp", async |_app, _mailer| Ok(SmtpTransport));
         })
 }
 

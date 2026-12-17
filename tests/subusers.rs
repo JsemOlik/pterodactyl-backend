@@ -1,5 +1,5 @@
 use app::jobs::RevokeServerAccess;
-use app::mail::SubuserInvitation;
+use app::mail::{Branded, SubuserInvitation};
 use app::models::{ActivityLog, Allocation, Node, Server, Subuser, User};
 use app::permissions::Permission;
 use jsonwebtoken::{DecodingKey, Validation, decode};
@@ -95,10 +95,10 @@ async fn people_without_an_account_are_invited(app: Application) -> laravel::Res
         .unwrap();
     assert_eq!(created["uuid"], json!(user.uuid));
     assert!(user.username.starts_with("new.personmc"), "username {}", user.username);
-    mail.assert_queued_where::<SubuserInvitation>(|queued| {
+    mail.assert_queued_where::<Branded<SubuserInvitation>>(|queued| {
         queued.has_to("_new.person+mc@example.com")
             && queued.subject() == "You've been added to Survival"
-            && queued.mailable().url.contains("/password/reset/")
+            && queued.mailable().mail.url.contains("/password/reset/")
     });
 
     Ok(())

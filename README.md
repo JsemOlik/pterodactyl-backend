@@ -27,7 +27,7 @@ The OpenAPI document for `/api/v1` is served at `/api/v1/openapi.json` and can b
 
 ## Moving from Pterodactyl Panel
 
-`laravel p:import` copies a Pterodactyl Panel 1.11 or 2.x database (MySQL or MariaDB) into a freshly migrated panel. It asks for the old database's URL and the old panel's `APP_KEY`, which decrypts the node tokens, two-factor secrets, API keys and database passwords. Rows keep their ids and servers their UUIDs, so Wings connects as before once this panel takes the old one's URL. Nothing is changed on the old database, and a failed import copies nothing.
+`laravel p:import` copies a Pterodactyl Panel 1.11 or 2.x database (MySQL or MariaDB) into a freshly migrated panel. It asks for the old database's URL and the old panel's `APP_KEY`, which decrypts the node tokens, two-factor secrets, API keys, database passwords and SMTP password. The panel's name and SMTP settings come along too. Rows keep their ids and servers their UUIDs, so Wings connects as before once this panel takes the old one's URL. Nothing is changed on the old database, and a failed import copies nothing.
 
 ```shell
 laravel migrate
@@ -35,6 +35,10 @@ laravel p:import --from mysql://pterodactyl:password@127.0.0.1:3306/panel
 ```
 
 What doesn't carry over is listed when it finishes: recovery codes (only their hashes were kept), panel settings and tags on nodes.
+
+## Settings
+
+Admins rename the panel and choose its SMTP server under Admin → Settings. Saved settings live in the `settings` table (the SMTP password encrypted with `APP_KEY`), apply to every process at once, and win over `.env`, which stays in charge of anything never saved. The SMTP settings can only be changed while `MAIL_MAILER=smtp`. A test email goes to the admin who asks for it.
 
 ## The old application API
 

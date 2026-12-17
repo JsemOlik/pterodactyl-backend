@@ -7,6 +7,8 @@ use lettre::transport::smtp::authentication::Credentials;
 use lettre::transport::smtp::client::{Tls, TlsParameters};
 use lettre::{Address, AsyncSmtpTransport, AsyncTransport, Tokio1Executor, address::Envelope};
 
+use crate::settings::Settings;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Encryption {
     /// TLS from the first byte, usually on port 465.
@@ -41,12 +43,11 @@ impl SmtpConfig {
     }
 }
 
-pub struct SmtpTransport {
-    mailer: AsyncSmtpTransport<Tokio1Executor>,
-}
+/// Sends through the SMTP server in the panel's mail settings, read on every send so a change applies at once.
+pub struct SmtpTransport;
 
 impl SmtpTransport {
-    pub fn new(config: &SmtpConfig) -> laravel::Result<Self> {
+    fn mailer(config: &SmtpConfig) -> laravel::Result<AsyncSmtpTransport<Tokio1Executor>> {
         let host = config.host.clone().unwrap_or_else(|| "127.0.0.1".to_owned());
         let encryption = config.encryption();
         let port = config.port.unwrap_or(match encryption {
@@ -70,9 +71,7 @@ impl SmtpTransport {
             builder = builder.credentials(Credentials::new(username.to_owned(), password));
         }
 
-        Ok(Self {
-            mailer: builder.build(),
-        })
+        Ok(builder.build())
     }
 }
 
@@ -88,7 +87,8 @@ impl Transport for SmtpTransport {
             .collect::<Result<Vec<_>, _>>()?;
 
         let envelope = Envelope::new(Some(from), recipients)?;
-        let response = self.mailer.send_raw(&envelope, &email.to_mime().await?).await?;
+        let mailer = Self::mailer(&Settings::load().await?.smtp()?)?;
+        let response = mailer.send_raw(&envelope, &email.to_mime().await?).await?;
 
         Ok(SentMessage::new(response.message().collect::<Vec<_>>().join(" ")))
     }

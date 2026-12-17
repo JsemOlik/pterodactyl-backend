@@ -145,6 +145,13 @@ pub fn routes(route: &mut Router) {
             route.prefix("/admin").middleware(root_admin).group(|route| {
                 route.get("/users", admin::users::index);
 
+                route.get("/settings", admin::settings::show);
+                route.put("/settings/general", admin::settings::general::update);
+                route.put("/settings/mail", admin::settings::mail::update);
+                route
+                    .post("/settings/mail/test", admin::settings::test_email::store)
+                    .middleware(Throttle::per(5, 1.minutes()).bucket("test-email"));
+
                 route.get("/application-keys", admin::application_keys::index);
                 route.post("/application-keys", admin::application_keys::store);
                 route.delete("/application-keys/{identifier}", admin::application_keys::destroy);

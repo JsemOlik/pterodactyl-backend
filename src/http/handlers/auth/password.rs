@@ -1,7 +1,6 @@
 use laravel::auth::{Passwords, ResetPasswordEmail};
 use laravel::hash::Password;
 use laravel::http::NoContent;
-use laravel::mail;
 use laravel::rate_limit::{self, Limit};
 use laravel::validation::ValidRequest;
 
@@ -39,7 +38,7 @@ pub async fn store(passwords: Passwords<User>, input: ValidRequest<ForgotPasswor
         .send_reset_link_with(&email, async |user, token| {
             let url = frontend_url(&format!("/password/reset/{token}"), &[("email", &email)])?;
 
-            mail::to(&user).queue(ResetPasswordEmail { url, token }).await
+            crate::mail::queue(&user, ResetPasswordEmail { url, token }).await
         })
         .await?;
 
