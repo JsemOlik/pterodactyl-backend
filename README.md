@@ -38,7 +38,7 @@ What doesn't carry over is listed when it finishes: recovery codes (only their h
 
 ## The old application API
 
-`/api/application` answers as Pterodactyl Panel's did, in its `{"object": ..., "attributes": ...}` format with `include`, filters, sorting and pagination, so billing panels and scripts written for it keep working. Its keys start with `ptla_` and reach each kind of resource as far as their scopes allow; a root admin's account key reaches all of it. `tests/application_fixtures.rs` replays the old panel's recorded responses against this one. Every endpoint is there: users, locations, nodes, allocations, servers and their databases can be read, created, changed and deleted, and servers suspended and reinstalled.
+`/api/application` answers as Pterodactyl Panel's did, in its `{"object": ..., "attributes": ...}` format with `include`, filters, sorting and pagination, so billing panels and scripts written for it keep working. Its keys start with `ptla_` and reach each kind of resource as far as their scopes allow; a root admin's account key reaches all of it. `tests/application_fixtures.rs` replays the old panel's recorded responses against this one. Every endpoint is there: users, locations, nodes, allocations, servers and their databases can be read, created, changed and deleted, and servers suspended and reinstalled. Admins create and revoke application keys under Admin → Application keys, and `p:import` brings over the old panel's.
 
 ## Checks
 

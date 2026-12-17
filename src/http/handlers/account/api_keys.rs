@@ -90,19 +90,8 @@ pub async fn store(
     Authenticated(user): Authenticated<User>,
     input: ValidRequest<StoreApiKey>,
 ) -> laravel::Result<(StatusCode, Json<CreatedApiKey>)> {
-    let mut allowed_ips = Vec::with_capacity(input.allowed_ips.len());
-    for entry in &input.allowed_ips {
-        match parse_range(entry) {
-            Some(range) => allowed_ips.push(range.to_string()),
-            None => invalid!(allowed_ips => format!("\"{entry}\" isn't an IP address or CIDR range.")),
-        }
-    }
-    if input
-        .expires_at
-        .is_some_and(|expires_at| expires_at <= laravel::now().timestamp())
-    {
-        invalid!(expires_at => "The expiry must be in the future.");
-    }
+    let allowed_ips = allowed_ips(&input.allowed_ips)?;
+    check_expiry(input.expires_at)?;
     if ApiKey::query()
         .filter(ApiKey::user_id.eq(user.id) & ApiKey::kind.eq(KeyKind::Account))
         .count()
@@ -137,6 +126,27 @@ pub async fn store(
             token: token.token,
         }),
     ))
+}
+
+/// The IP addresses and CIDR ranges a key may be used from, normalized, or a validation error naming the bad one.
+pub fn allowed_ips(entries: &[String]) -> laravel::Result<Vec<String>> {
+    let mut allowed = Vec::with_capacity(entries.len());
+    for entry in entries {
+        match parse_range(entry) {
+            Some(range) => allowed.push(range.to_string()),
+            None => invalid!(allowed_ips => format!("\"{entry}\" isn't an IP address or CIDR range.")),
+        }
+    }
+
+    Ok(allowed)
+}
+
+pub fn check_expiry(expires_at: Option<Timestamp>) -> laravel::Result<()> {
+    if expires_at.is_some_and(|expires_at| expires_at <= laravel::now().timestamp()) {
+        invalid!(expires_at => "The expiry must be in the future.");
+    }
+
+    Ok(())
 }
 
 /// Revoke an API key.
