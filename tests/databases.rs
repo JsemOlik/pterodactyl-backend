@@ -359,3 +359,89 @@ async fn hosts_with_databases_and_deleted_servers(app: Application) -> laravel::
 
     Ok(())
 }
+
+/// A root admin's application key that may do everything, as the bearer token.
+async fn application_key() -> laravel::Result<String> {
+    let admin = User::factory().admin().create().await?;
+    let token = app::models::ApiKey::generate(app::models::KeyKind::Application);
+    create!(app::models::ApiKey {
+        user_id: admin.id,
+        kind: app::models::KeyKind::Application,
+        identifier: token.identifier,
+        token_hash: token.token_hash,
+        description: "Billing",
+        allowed_ips: Json(Vec::<String>::new()),
+        scopes: Json(app::models::Scopes::full()),
+    })
+    .await?;
+
+    Ok(token.token)
+}
+
+#[laravel::test]
+async fn the_application_api_makes_rotates_and_deletes_databases(app: Application) -> laravel::Result<()> {
+    let _turn = MARIADB.lock().await;
+    let setup = server_with(1).await?;
+    let host = host(None).await?;
+    let token = application_key().await?;
+    let base = format!("/api/application/servers/{}/databases", setup.server.id);
+
+    let created = app
+        .post(format!("{base}?include=password,host"))
+        .token(&token)
+        .json(json!({ "database": "apidb", "remote": "%", "host": host.id }))
+        .await
+        .assert_status(201)
+        .json();
+    let name = format!("s{}_apidb", setup.server.id);
+    let id = created["attributes"]["id"].as_u64().unwrap();
+    assert_eq!(created["object"], "server_database");
+    assert_eq!(created["attributes"]["database"], name.as_str());
+    assert_eq!(
+        created["attributes"]["relationships"]["host"]["attributes"]["id"],
+        host.id
+    );
+    assert!(
+        created["meta"]["resource"]
+            .as_str()
+            .unwrap()
+            .ends_with(&format!("{base}/{id}"))
+    );
+    let username = created["attributes"]["username"].as_str().unwrap().to_owned();
+    let first = created["attributes"]["relationships"]["password"]["attributes"]["password"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(can_use(&username, &first, &name).await);
+
+    app.post(&base)
+        .token(&token)
+        .json(json!({ "database": "second", "remote": "%", "host": host.id }))
+        .await
+        .assert_status(400)
+        .assert_json_path("errors.0.code", json!("TooManyDatabasesException"));
+
+    app.post(format!("{base}/{id}/reset-password"))
+        .token(&token)
+        .await
+        .assert_no_content();
+    let second = app
+        .get(format!("{base}/{id}?include=password"))
+        .token(&token)
+        .await
+        .json()["attributes"]["relationships"]["password"]["attributes"]["password"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_ne!(first, second);
+    assert!(can_use(&username, &second, &name).await);
+
+    app.delete(format!("{base}/{id}"))
+        .token(&token)
+        .await
+        .assert_no_content();
+    assert!(!exists(&name).await?);
+    assert!(Database::find(id).await?.is_none());
+
+    Ok(())
+}

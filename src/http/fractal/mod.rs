@@ -119,9 +119,9 @@ pub fn write_include<'a>(query: Option<&'a str>, body: Option<&'a str>) -> Optio
     query.or(body)
 }
 
-/// A resource just created: `201`, with a link to view it in `meta.resource`.
-pub fn created(resource: Value, path: &str) -> (StatusCode, Json<Value>) {
-    let Json(mut resource) = single(resource);
+/// A resource just created: `201`, with a link to view it in `meta.resource`. Pass it through [`extended`] first
+/// for the views that have `extensions`.
+pub fn created(mut resource: Value, path: &str) -> (StatusCode, Json<Value>) {
     let url = format!(
         "{}/api/application/{path}",
         laravel::config().app.url.trim_end_matches('/')
@@ -131,12 +131,17 @@ pub fn created(resource: Value, path: &str) -> (StatusCode, Json<Value>) {
     (StatusCode::CREATED, Json(resource))
 }
 
-pub fn single(mut resource: Value) -> Json<Value> {
+pub fn single(resource: Value) -> Json<Value> {
+    Json(extended(resource))
+}
+
+/// The resource with the empty `extensions` the old panel's views added. Extensions themselves aren't supported.
+pub fn extended(mut resource: Value) -> Value {
     if let Some(attributes) = resource.get_mut("attributes").and_then(Value::as_object_mut) {
         attributes.insert("extensions".into(), json!({}));
     }
 
-    Json(resource)
+    resource
 }
 
 /// Dates as the old panel wrote them: `2026-01-02T03:04:05+00:00`.

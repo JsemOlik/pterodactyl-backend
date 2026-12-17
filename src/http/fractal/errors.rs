@@ -33,7 +33,11 @@ pub fn respond(response: Response, error: &laravel::Error, request: &Request) ->
         return response;
     }
 
-    let status = response.status();
+    // The panel reports Wings being unreachable as a 502; the old panel called it a 504.
+    let status = match response.status() {
+        StatusCode::BAD_GATEWAY => StatusCode::GATEWAY_TIMEOUT,
+        status => status,
+    };
     Response::new((status, Json(json!({ "errors": errors(error, status) }))))
 }
 
@@ -69,6 +73,10 @@ fn errors(error: &laravel::Error, status: StatusCode) -> Vec<Value> {
         ),
         405 => ("MethodNotAllowedHttpException", message.as_str()),
         429 => ("TooManyRequestsHttpException", "Too Many Attempts."),
+        504 => (
+            "DaemonConnectionException",
+            "Could not establish a connection to the machine running this server. Please try again.",
+        ),
         500.. => (
             "HttpException",
             "An unexpected error was encountered while processing this request, please try again.",

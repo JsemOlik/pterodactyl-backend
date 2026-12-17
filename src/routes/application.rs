@@ -51,7 +51,26 @@ pub fn routes(route: &mut Router) {
             route.get("/servers", application::servers::index);
             route.get("/servers/external/{external_id}", application::external_servers::show);
             route.get("/servers/{server}", application::servers::show);
+            route.post("/servers", application::servers::store);
+            route.patch("/servers/{server}/details", application::server_details::update);
+            route.patch("/servers/{server}/build", application::server_build::update);
+            route.patch("/servers/{server}/startup", application::server_startup::update);
+            route.post("/servers/{server}/suspend", application::server_suspension::store);
+            route.post("/servers/{server}/unsuspend", application::server_suspension::destroy);
+            route.post("/servers/{server}/reinstall", application::server_reinstall::store);
+            route.delete("/servers/{server}", application::servers::destroy);
+            route.delete("/servers/{server}/force", application::servers::force_destroy);
+
             route.get("/servers/{server}/databases", application::databases::index);
             route.get("/servers/{server}/databases/{database}", application::databases::show);
+            route.post("/servers/{server}/databases", application::databases::store);
+            route.post(
+                "/servers/{server}/databases/{database}/reset-password",
+                application::database_passwords::store,
+            );
+            route.delete(
+                "/servers/{server}/databases/{database}",
+                application::databases::destroy,
+            );
         });
 }

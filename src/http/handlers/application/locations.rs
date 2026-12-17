@@ -7,7 +7,9 @@ use serde_json::Value;
 
 use super::users::ShowQuery;
 use crate::http::fractal::errors::api_error;
-use crate::http::fractal::{Fractal, created, may_write, page, per_page, single, transformers, write_include};
+use crate::http::fractal::{
+    Fractal, created, extended, may_write, page, per_page, single, transformers, write_include,
+};
 use crate::http::guards::ApplicationCaller;
 use crate::models::{Access, Location, Node, Resource};
 
@@ -91,7 +93,10 @@ pub async fn store(
     let include = write_include(query.include.as_deref(), input.include.as_deref());
     let fractal = Fractal::new(caller, include);
     let mut rendered = transformers::locations(&fractal, "", vec![location.clone()]).await?;
-    Ok(created(rendered.remove(0), &format!("locations/{}", location.id)))
+    Ok(created(
+        extended(rendered.remove(0)),
+        &format!("locations/{}", location.id),
+    ))
 }
 
 #[laravel::input(fills = Location)]
