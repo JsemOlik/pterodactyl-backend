@@ -151,7 +151,12 @@ async fn check(credentials: Credentials<'_>) -> laravel::Result<()> {
     let (host, port) = (credentials.host.to_owned(), credentials.port);
     if let Err(error) = databases::check(credentials).await {
         tracing::info!(%error, "couldn't sign in to a database host");
-        invalid!(host => format!("Couldn't sign in to {host}:{port} with these details: {error}"));
+        // The innermost error is the host's own answer, like "Access denied"; the outer ones are the driver's.
+        let reason = error
+            .chain()
+            .last()
+            .map_or_else(|| error.to_string(), ToString::to_string);
+        invalid!(host => format!("Couldn't sign in to {host}:{port} with these details: {reason}"));
     }
 
     Ok(())

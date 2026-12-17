@@ -125,11 +125,16 @@ async fn admins_add_hosts_the_panel_can_sign_in_to(app: Application) -> laravel:
         })
     };
 
-    app.post("/api/v1/admin/database-hosts")
+    let refused = app
+        .post("/api/v1/admin/database-hosts")
         .acting_as(&admin)
         .json(input("wrong"))
         .await
-        .assert_invalid(&["host"]);
+        .assert_invalid(&["host"])
+        .json();
+    // The host's own reason, not the driver's.
+    let message = refused["errors"]["host"][0].as_str().unwrap();
+    assert!(message.contains("Access denied"), "{message}");
     let created = app
         .post("/api/v1/admin/database-hosts")
         .acting_as(&admin)
