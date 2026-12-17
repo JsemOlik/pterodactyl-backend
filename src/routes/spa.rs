@@ -145,6 +145,11 @@ pub fn routes(route: &mut Router) {
 
             route.prefix("/admin").middleware(root_admin).group(|route| {
                 route.get("/users", admin::users::index);
+                route.post("/users", admin::users::store);
+                route.get("/users/{user}", admin::users::show);
+                route.put("/users/{user}", admin::users::update);
+                route.delete("/users/{user}", admin::users::destroy);
+                route.delete("/users/{user}/two-factor", admin::users::two_factor::destroy);
 
                 route.get("/settings", admin::settings::show);
                 route.put("/settings/general", admin::settings::general::update);

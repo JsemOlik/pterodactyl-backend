@@ -36,6 +36,10 @@ laravel p:import --from mysql://pterodactyl:password@127.0.0.1:3306/panel
 
 What doesn't carry over is listed when it finishes: recovery codes (only their hashes were kept), panel settings and tags on nodes.
 
+## Users
+
+Admins manage accounts under Admin → Users. A user made without a password is emailed a link to choose one. Setting a new password signs the user out everywhere. Admins can turn off a user's two-factor authentication when they've lost their device and recovery codes. Admins can't remove their own admin access, set their own password there, or delete themselves, and a user who owns servers can't be deleted until those are deleted or given away.
+
 ## Settings
 
 Admins rename the panel, upload its logo and choose its SMTP server under Admin → Settings. The logo is kept on the default storage disk and served from `/api/v1/branding/{file}`, named after its contents so browsers cache it for good. Its type is read from its contents, and SVGs with scripts or event handlers are refused, besides being served with a sandboxing CSP. Saved settings live in the `settings` table (the SMTP password encrypted with `APP_KEY`), apply to every process at once, and win over `.env`, which stays in charge of anything never saved. The SMTP settings can only be changed while `MAIL_MAILER=smtp`. A test email goes to the admin who asks for it.

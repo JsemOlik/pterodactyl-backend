@@ -8,13 +8,11 @@ use laravel::validation::{Sometimes, ValidRequest, ValidatesRequest};
 use serde_json::Value;
 
 use crate::activity::Activity;
-use crate::config::frontend::frontend_url;
 use crate::http::fractal::transformers::split_name;
 use crate::http::fractal::{
     Fractal, created, extended, may_write, page, per_page, single, transformers, write_include,
 };
 use crate::http::guards::ApplicationCaller;
-use crate::mail::AccountCreated;
 use crate::models::{Access, Resource, Server, User};
 
 #[laravel::input]
@@ -180,47 +178,12 @@ pub async fn store(
         .property("admin", user.root_admin)
         .log()
         .await?;
-    welcome(&passwords, &user, input.password.is_none()).await?;
+    crate::mail::welcome(&passwords, &user, input.password.is_none()).await?;
 
     let include = write_include(query.include.as_deref(), input.include.as_deref());
     let fractal = Fractal::new(caller, include);
     let mut rendered = transformers::users(&fractal, "", vec![user.clone()]).await?;
     Ok(created(extended(rendered.remove(0)), &format!("users/{}", user.id)))
-}
-
-async fn welcome(passwords: &Passwords<User>, user: &User, choose_password: bool) -> laravel::Result<()> {
-    let username = user.username.clone();
-    if !choose_password {
-        let url = frontend_url("/auth/login", &[])?;
-        return crate::mail::queue(
-            user,
-            AccountCreated {
-                username,
-                url,
-                choose_password,
-            },
-        )
-        .await;
-    }
-
-    let email = user.email.clone();
-    passwords
-        .send_reset_link_with(&email, async |user, token| {
-            let url = frontend_url(&format!("/password/reset/{token}"), &[("email", &email)])?;
-
-            crate::mail::queue(
-                &user,
-                AccountCreated {
-                    username,
-                    url,
-                    choose_password,
-                },
-            )
-            .await
-        })
-        .await?;
-
-    Ok(())
 }
 
 #[laravel::input]
