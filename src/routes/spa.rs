@@ -205,6 +205,8 @@ pub fn routes(route: &mut Router) {
                 route.put("/servers/{server}/suspension", admin::servers::suspension::store);
                 route.delete("/servers/{server}/suspension", admin::servers::suspension::destroy);
                 route.post("/servers/{server}/reinstall", admin::servers::reinstall::store);
+                route.post("/servers/{server}/transfer", admin::servers::transfer::store);
+                route.delete("/servers/{server}/transfer", admin::servers::transfer::destroy);
 
                 route.get("/database-hosts", admin::database_hosts::index);
                 route.post("/database-hosts", admin::database_hosts::store);

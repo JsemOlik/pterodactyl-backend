@@ -110,6 +110,21 @@ impl Node {
             .collect())
     }
 
+    /// Whether the node has the memory and disk left for a server this big, as automatic deployment counts it.
+    pub async fn has_room(&self, memory: u64, disk: u64) -> laravel::Result<bool> {
+        let node = Self::query()
+            .filter(Self::id.eq(self.id))
+            .with_sum(Self::servers, Server::memory)
+            .with_sum(Self::servers, Server::disk)
+            .first_or_fail()
+            .await?;
+        let used_memory = u64::try_from(node.servers.sum(Server::memory)).unwrap_or(0);
+        let used_disk = u64::try_from(node.servers.sum(Server::disk)).unwrap_or(0);
+
+        Ok(fits(node.memory, node.memory_overallocate, used_memory, memory)
+            && fits(node.disk, node.disk_overallocate, used_disk, disk))
+    }
+
     /// Where the panel reaches Wings' HTTP API, like `https://node1.example.com:8080`.
     pub fn connection_address(&self) -> String {
         let scheme = match self.scheme {

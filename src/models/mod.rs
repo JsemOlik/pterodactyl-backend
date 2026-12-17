@@ -12,6 +12,7 @@ mod node;
 mod recovery_code;
 mod schedule;
 mod server;
+mod server_transfer;
 mod server_variable;
 mod ssh_key;
 mod subuser;
@@ -32,6 +33,7 @@ pub use node::{Configuration, DEFAULT_DAEMON_BASE, Node, NodeFactory, Scheme, da
 pub use recovery_code::RecoveryCode;
 pub use schedule::{Cron, POWER_SIGNALS, Schedule, ScheduleFactory, Task, TaskAction, TaskFactory};
 pub use server::{Server, ServerFactory, ServerStatus};
+pub use server_transfer::ServerTransfer;
 pub use server_variable::ServerVariable;
 pub use ssh_key::{ParsedKey, SshKey, fingerprint};
 pub use subuser::Subuser;

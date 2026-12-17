@@ -118,6 +118,31 @@ pub async fn delete_server(node: &Node, server: &Server) -> Result<(), client::E
     }
 }
 
+/// Has the old node's Wings stop the server and send it to the new node's. Wings answers at once and sends in the
+/// background; the new node reports how it went.
+pub async fn transfer_server(source: &Node, server: &Server, target: &Node, token: &str) -> Result<(), client::Error> {
+    wings(source)
+        .post(format!("/api/servers/{}/transfer", server.uuid))
+        .json(serde_json::json!({
+            "server_id": server.uuid.to_string(),
+            "url": format!("{}/api/transfers", target.connection_address()),
+            "token": format!("Bearer {token}"),
+            "server": { "uuid": server.uuid.to_string(), "start_on_completion": false },
+        }))
+        .await?;
+
+    Ok(())
+}
+
+/// Stops the old node's Wings sending the server. It then reports the transfer failed.
+pub async fn cancel_transfer(source: &Node, server: &Server) -> Result<(), client::Error> {
+    wings(source)
+        .delete(format!("/api/servers/{}/transfer", server.uuid))
+        .await?;
+
+    Ok(())
+}
+
 /// What Wings reports about a server right now.
 #[derive(serde::Deserialize)]
 pub struct ServerDetails {

@@ -133,6 +133,8 @@ use crate::http::handlers;
         handlers::admin::servers::suspension::store,
         handlers::admin::servers::suspension::destroy,
         handlers::admin::servers::reinstall::store,
+        handlers::admin::servers::transfer::store,
+        handlers::admin::servers::transfer::destroy,
         handlers::admin::database_hosts::index,
         handlers::admin::database_hosts::store,
         handlers::admin::database_hosts::show,

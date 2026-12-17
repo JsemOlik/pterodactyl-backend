@@ -13,7 +13,9 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use crate::databases;
-use crate::models::{Allocation, Database, Egg, Location, Node, Server, ServerStatus, ServerVariable, User};
+use crate::models::{
+    Allocation, Database, Egg, Location, Node, Server, ServerStatus, ServerTransfer, ServerVariable, User,
+};
 use crate::openapi::Page;
 use crate::variable_rules::resolve_environment;
 use crate::wings;
@@ -22,6 +24,7 @@ pub mod build;
 pub mod reinstall;
 pub mod startup;
 pub mod suspension;
+pub mod transfer;
 
 #[derive(Serialize, ToSchema)]
 pub struct ServerOwner {
@@ -126,6 +129,16 @@ pub struct ServerMount {
     pub read_only: bool,
 }
 
+/// A move to another node that's still going.
+#[derive(Serialize, ToSchema)]
+pub struct ServerTransferResource {
+    pub id: u64,
+    pub old_node: ServerNode,
+    pub new_node: ServerNode,
+    #[schema(value_type = String, format = DateTime)]
+    pub started_at: Timestamp,
+}
+
 /// A server with everything an admin can change.
 #[derive(Serialize, ToSchema)]
 pub struct ServerResource {
@@ -163,6 +176,8 @@ pub struct ServerResource {
     pub allocation_limit: i32,
     pub database_limit: i32,
     pub backup_limit: i32,
+    /// The move to another node that's going, if there is one.
+    pub transfer: Option<ServerTransferResource>,
     #[schema(value_type = Option<String>, format = DateTime)]
     pub installed_at: Option<Timestamp>,
     #[schema(value_type = String, format = DateTime)]
@@ -238,6 +253,7 @@ impl From<Server> for ServerResource {
             allocation_limit: server.allocation_limit,
             database_limit: server.database_limit,
             backup_limit: server.backup_limit,
+            transfer: None,
             installed_at: server.installed_at,
             created_at: server.created_at,
             updated_at: server.updated_at,
@@ -674,9 +690,20 @@ pub struct DeleteServer {
         ("server" = u64, Path),
         ("force" = Option<bool>, Query, description = "Delete it even when Wings can't be reached"),
     ),
-    responses((status = 204), (status = 404), (status = 502, description = "Wings couldn't be reached; retry with force"))
+    responses(
+        (status = 204),
+        (status = 404),
+        (status = 409, description = "The server is moving to another node; cancel that first"),
+        (status = 502, description = "Wings couldn't be reached; retry with force")
+    )
 )]
 pub async fn destroy(server: Server, Query(query): Query<DeleteServer>) -> laravel::Result<NoContent> {
+    if ServerTransfer::active(server.id).await?.is_some() {
+        return Err(laravel::abort_with(
+            409,
+            "The server is moving to another node. Cancel the move first.",
+        ));
+    }
     let node = Node::find_or_fail(server.node_id).await?;
     if let Err(error) = wings::delete_server(&node, &server).await {
         tracing::warn!(server = server.id, %error, "Wings couldn't delete the server");
@@ -728,6 +755,25 @@ pub async fn find(id: u64) -> laravel::Result<ServerResource> {
         ))
         .first_or_fail()
         .await?;
+    let transfer = ServerTransfer::query()
+        .filter(ServerTransfer::server_id.eq(id) & ServerTransfer::successful.is_null())
+        .with((ServerTransfer::old_node, ServerTransfer::new_node))
+        .first()
+        .await?;
 
-    Ok(ServerResource::from(server))
+    let mut resource = ServerResource::from(server);
+    resource.transfer = transfer.map(|transfer| ServerTransferResource {
+        id: transfer.id,
+        old_node: ServerNode {
+            id: transfer.old_node.id,
+            name: transfer.old_node.name.clone(),
+        },
+        new_node: ServerNode {
+            id: transfer.new_node.id,
+            name: transfer.new_node.name.clone(),
+        },
+        started_at: transfer.created_at,
+    });
+
+    Ok(resource)
 }
