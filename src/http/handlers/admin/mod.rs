@@ -1,3 +1,4 @@
+pub mod application_keys;
 pub mod database_hosts;
 pub mod eggs;
 pub mod locations;
