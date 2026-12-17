@@ -2,8 +2,10 @@ use std::collections::BTreeSet;
 use std::net::IpAddr;
 
 use ipnet::IpNet;
+use laravel::db::{self, values};
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
+use laravel::validation::invalid;
 
 use crate::models::Node;
 
@@ -40,6 +42,49 @@ pub enum ExpandError {
 }
 
 impl Allocation {
+    /// Adds an allocation on `node` for every port in `ports` on every address in `ip`, skipping those it already
+    /// has. Returns how many were added; refuses bad addresses or ports with errors on `ip` and `ports`.
+    pub async fn add(node: &Node, ip: &str, ports: &[String], alias: Option<&str>) -> laravel::Result<u64> {
+        let addresses = match Self::addresses(ip) {
+            Ok(addresses) => addresses,
+            Err(ExpandError::Ip(message) | ExpandError::Ports(message)) => invalid!(ip => message),
+        };
+        let ports = match Self::ports(ports) {
+            Ok(ports) => ports,
+            Err(ExpandError::Ip(message) | ExpandError::Ports(message)) => invalid!(ports => message),
+        };
+        let total = addresses.len() * ports.len();
+        if total > MAX_ALLOCATIONS {
+            invalid!(ports => format!("That's {total} allocations; add at most {MAX_ALLOCATIONS} at a time."));
+        }
+
+        let alias = alias.map(str::trim).filter(|alias| !alias.is_empty());
+        let now = Timestamp::now();
+        let rows: Vec<_> = addresses
+            .iter()
+            .flat_map(|ip| ports.iter().map(move |port| (ip, port)))
+            .map(|(ip, port)| {
+                values! {
+                    node_id: node.id,
+                    ip: ip.to_string(),
+                    ip_alias: alias,
+                    port: i32::from(*port),
+                    created_at: now,
+                    updated_at: now,
+                }
+            })
+            .collect();
+
+        db::transaction(async |_| {
+            let mut created = 0;
+            for chunk in rows.chunks(1000) {
+                created += db::table("allocations").insert_or_ignore(chunk.to_vec()).await?;
+            }
+            Ok(created)
+        })
+        .await
+    }
+
     /// The addresses in `ip`: one IP, or a small CIDR block (at most /25 for IPv4 and /120 for IPv6).
     pub fn addresses(ip: &str) -> Result<Vec<IpAddr>, ExpandError> {
         let ip = ip.trim();

@@ -4,14 +4,11 @@ use laravel::pagination::Paginator;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
-use laravel::validation::invalid;
 use serde::Serialize;
-use url::Host;
 use utoipa::ToSchema;
 
-use crate::models::{Location, Node, Scheme, Server, daemon_token};
+use crate::models::{Location, Node, Scheme, Server, checked_fqdn, daemon_token};
 use crate::openapi::Page;
-use crate::wings;
 
 pub mod allocations;
 pub mod configuration;
@@ -188,16 +185,8 @@ pub struct NodeInput {
 impl NodeInput {
     /// Checks the address, which the rules above can't express.
     fn check_fqdn(&mut self) -> laravel::Result<()> {
-        self.fqdn = self.fqdn.trim().to_lowercase();
-
-        match Host::parse(&self.fqdn) {
-            Err(_) => invalid!(fqdn => "Enter a domain name or an IP address, without a scheme or port."),
-            Ok(Host::Domain(_)) => Ok(()),
-            Ok(Host::Ipv4(_) | Host::Ipv6(_)) if self.scheme == Scheme::Https && !self.behind_proxy => {
-                invalid!(fqdn => "HTTPS needs a domain name: certificates aren't issued for IP addresses.")
-            }
-            Ok(_) => Ok(()),
-        }
+        self.fqdn = checked_fqdn(&self.fqdn, self.scheme, self.behind_proxy)?;
+        Ok(())
     }
 }
 
@@ -254,11 +243,8 @@ pub struct UpdatedNode {
 )]
 pub async fn update(mut node: Node, Valid(mut input): Valid<NodeInput>) -> laravel::Result<Json<UpdatedNode>> {
     input.check_fqdn()?;
-    let mut previous = node.clone();
+    let previous = node.clone();
     update!(node { ..input }).await?;
-
-    // Wings still listens where it did before, but the new FQDN may be the fix for a wrong one.
-    previous.fqdn.clone_from(&node.fqdn);
 
     Ok(Json(push_configuration(&previous, node).await?))
 }
@@ -292,14 +278,7 @@ async fn find(id: u64) -> laravel::Result<NodeResource> {
 
 /// Sends `node`'s new settings to Wings, reached the way it was configured before the change.
 async fn push_configuration(previous: &Node, node: Node) -> laravel::Result<UpdatedNode> {
-    let configuration = node.configuration(&laravel::config().app.url).await?;
-    let wings_updated = match wings::update_configuration(previous, &configuration).await {
-        Ok(()) => true,
-        Err(error) => {
-            tracing::warn!(node = node.id, %error, "couldn't send the new configuration to Wings");
-            false
-        }
-    };
+    let wings_updated = node.push_configuration(previous).await?;
 
     Ok(UpdatedNode {
         node: find(node.id).await?,
