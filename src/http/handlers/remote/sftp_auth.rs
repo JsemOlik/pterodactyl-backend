@@ -100,21 +100,18 @@ pub async fn store(
         }
     };
 
-    let access = ServerAccess { server, node, user };
-    // `ServerAccess` assumes an owner or admin, which a login hasn't been checked for yet. Until subusers exist,
-    // they're the only ones with access.
-    let allowed = (access.user.root_admin || access.is_owner()) && access.can(Permission::FileSftp);
-    if !allowed {
+    let access = ServerAccess::resolve(server.clone(), node, user.clone()).await?;
+    let Some(access) = access.filter(|access| access.can(Permission::FileSftp)) else {
         Activity::event("server:sftp.denied", login.request())
-            .actor(&access.user)
-            .subject(&access.server)
+            .actor(&user)
+            .subject(&server)
             .log()
             .await?;
         return Err(laravel::abort_with(
             403,
             "You do not have permission to access SFTP for this server.",
         ));
-    }
+    };
     if let Some(conflict) = access.conflict() {
         return Err(laravel::abort_with(409, conflict));
     }

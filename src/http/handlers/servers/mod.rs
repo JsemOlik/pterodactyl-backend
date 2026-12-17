@@ -1,5 +1,6 @@
 //! The servers a user can see, and what they can do with them.
 
+use std::collections::HashMap;
 use std::net::IpAddr;
 
 use laravel::model::update;
@@ -11,8 +12,9 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::http::server_access::{ClientServer, ServerAccess};
-use crate::models::{Egg, Server, ServerStatus};
+use crate::models::{Egg, Server, ServerStatus, Subuser};
 use crate::openapi::Page;
+use crate::permissions::Permission;
 
 pub mod activity;
 pub mod allocations;
@@ -23,6 +25,7 @@ pub mod power;
 pub mod reinstall;
 pub mod resources;
 pub mod startup;
+pub mod subusers;
 pub mod websocket;
 
 #[derive(Serialize, ToSchema)]
@@ -172,9 +175,19 @@ pub async fn index(
         .map(str::trim)
         .filter(|search| !search.is_empty());
     let everything = filters.scope == ServerScope::All && user.root_admin;
+    // What the user was given on servers they don't own.
+    let shared: HashMap<u64, Vec<Permission>> = Subuser::query()
+        .filter(Subuser::user_id.eq(user.id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|subuser| (subuser.server_id, subuser.permissions.0))
+        .collect();
 
     let servers = Server::query()
-        .when(!everything, |query| query.filter(Server::owner_id.eq(user.id)))
+        .when(!everything, |query| {
+            query.filter(Server::owner_id.eq(user.id) | Server::subusers.exists_where(Subuser::user_id.eq(user.id)))
+        })
         .when_some(search, |query, search| {
             let exact = search.parse::<Uuid>().map_or_else(
                 |_| Server::short_id.eq(search.to_lowercase()),
@@ -188,9 +201,11 @@ pub async fn index(
         .paginate(filters.per_page)
         .await?
         .map(|server| {
+            let full_access = server.owner_id == user.id || user.root_admin;
             let access = ServerAccess {
                 node: crate::models::Node::clone(&server.node),
                 user: user.clone(),
+                subuser_permissions: (!full_access).then(|| shared.get(&server.id).cloned().unwrap_or_default()),
                 server,
             };
             ServerResource::new(&access, &access.server)
