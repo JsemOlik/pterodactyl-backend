@@ -1,6 +1,7 @@
 //! Panel-wide settings: the panel's name and how it sends email.
 
 pub mod general;
+pub mod logo;
 pub mod mail;
 pub mod test_email;
 
@@ -14,6 +15,7 @@ use crate::smtp::SmtpConfig;
 #[derive(Serialize, ToSchema)]
 pub struct SettingsResource {
     pub general: GeneralResource,
+    pub branding: BrandingResource,
     pub mail: MailResource,
 }
 
@@ -21,6 +23,12 @@ pub struct SettingsResource {
 pub struct GeneralResource {
     /// Shown in the browser tab, emails and authenticator apps.
     pub name: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct BrandingResource {
+    /// The uploaded logo, or none for the default mark.
+    pub logo_url: Option<String>,
 }
 
 /// What the panel sends email with. The values are the saved settings, or `.env`'s until they're saved.
@@ -48,6 +56,9 @@ impl SettingsResource {
 
         Ok(Self {
             general: GeneralResource { name: settings.name() },
+            branding: BrandingResource {
+                logo_url: settings.logo_url(),
+            },
             mail: MailResource {
                 editable: mailer == "smtp",
                 mailer,

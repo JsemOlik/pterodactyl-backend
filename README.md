@@ -38,7 +38,7 @@ What doesn't carry over is listed when it finishes: recovery codes (only their h
 
 ## Settings
 
-Admins rename the panel and choose its SMTP server under Admin → Settings. Saved settings live in the `settings` table (the SMTP password encrypted with `APP_KEY`), apply to every process at once, and win over `.env`, which stays in charge of anything never saved. The SMTP settings can only be changed while `MAIL_MAILER=smtp`. A test email goes to the admin who asks for it.
+Admins rename the panel, upload its logo and choose its SMTP server under Admin → Settings. The logo is kept on the default storage disk and served from `/api/v1/branding/{file}`, named after its contents so browsers cache it for good. Its type is read from its contents, and SVGs with scripts or event handlers are refused, besides being served with a sandboxing CSP. Saved settings live in the `settings` table (the SMTP password encrypted with `APP_KEY`), apply to every process at once, and win over `.env`, which stays in charge of anything never saved. The SMTP settings can only be changed while `MAIL_MAILER=smtp`. A test email goes to the admin who asks for it.
 
 ## The old application API
 

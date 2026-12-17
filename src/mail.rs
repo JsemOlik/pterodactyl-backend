@@ -6,22 +6,28 @@ use laravel::view::{data, view};
 
 use crate::settings::Settings;
 
-/// An email the panel sends. Mail views render outside the request, so the panel's current name, which may differ
-/// from `APP_NAME`, has to be handed to each one.
-pub trait PanelMail: Send + Sync + 'static {
-    fn message(&self, app_name: &str) -> laravel::Result<Message>;
+/// The panel's current name and email logo. Mail views render outside the request, so these, which may differ from
+/// `APP_NAME` and `MAIL_LOGO_URL`, have to be handed to each one, as `app_name` and `mail_logo`.
+pub struct Brand {
+    pub app_name: String,
+    pub mail_logo: Option<String>,
 }
 
-/// A [`PanelMail`] as it's sent: with the panel's name, and from the sender in its mail settings.
+/// An email the panel sends.
+pub trait PanelMail: Send + Sync + 'static {
+    fn message(&self, brand: &Brand) -> laravel::Result<Message>;
+}
+
+/// A [`PanelMail`] as it's sent: with the panel's branding, and from the sender in its mail settings.
 pub struct Branded<M> {
     pub mail: M,
-    app_name: String,
+    brand: Brand,
     from: Address,
 }
 
 impl<M: PanelMail> Mailable for Branded<M> {
     fn build(&self) -> laravel::Result<Message> {
-        Ok(self.mail.message(&self.app_name)?.from(self.from.clone()))
+        Ok(self.mail.message(&self.brand)?.from(self.from.clone()))
     }
 }
 
@@ -41,19 +47,23 @@ async fn branded<M: PanelMail>(mail: M) -> laravel::Result<Branded<M>> {
 
     Ok(Branded {
         mail,
-        app_name: settings.name(),
+        brand: Brand {
+            app_name: settings.name(),
+            mail_logo: settings.mail_logo(),
+        },
         from: settings.from(),
     })
 }
 
 /// The framework's password reset email, with the panel's name.
 impl PanelMail for ResetPasswordEmail {
-    fn message(&self, app_name: &str) -> laravel::Result<Message> {
+    fn message(&self, brand: &Brand) -> laravel::Result<Message> {
+        let (app_name, mail_logo) = (&brand.app_name, &brand.mail_logo);
         // Matches the framework's own reset link lifetime.
         let minutes = 60;
         Ok(Message::new().subject("Reset your password").view(view(
             "laravel::auth.reset-password",
-            data! { url => self.url, minutes, app_name },
+            data! { url => self.url, minutes, app_name, mail_logo },
         )))
     }
 }
@@ -65,12 +75,13 @@ pub struct SubuserInvitation {
 }
 
 impl PanelMail for SubuserInvitation {
-    fn message(&self, app_name: &str) -> laravel::Result<Message> {
+    fn message(&self, brand: &Brand) -> laravel::Result<Message> {
+        let (app_name, mail_logo) = (&brand.app_name, &brand.mail_logo);
         Ok(Message::new()
             .subject(format!("You've been added to {}", self.server))
             .view(view(
                 "mail.subuser-invitation",
-                data! { server => self.server, url => self.url, app_name },
+                data! { server => self.server, url => self.url, app_name, mail_logo },
             )))
     }
 }
@@ -84,10 +95,11 @@ pub struct AccountCreated {
 }
 
 impl PanelMail for AccountCreated {
-    fn message(&self, app_name: &str) -> laravel::Result<Message> {
+    fn message(&self, brand: &Brand) -> laravel::Result<Message> {
+        let (app_name, mail_logo) = (&brand.app_name, &brand.mail_logo);
         Ok(Message::new().subject("Your new account").view(view(
             "mail.account-created",
-            data! { username => self.username, url => self.url, choose_password => self.choose_password, app_name },
+            data! { username => self.username, url => self.url, choose_password => self.choose_password, app_name, mail_logo },
         )))
     }
 }
@@ -98,9 +110,11 @@ pub struct TestEmail {
 }
 
 impl PanelMail for TestEmail {
-    fn message(&self, app_name: &str) -> laravel::Result<Message> {
-        Ok(Message::new()
-            .subject(format!("Test email from {app_name}"))
-            .view(view("mail.test-email", data! { name => self.name, app_name })))
+    fn message(&self, brand: &Brand) -> laravel::Result<Message> {
+        let (app_name, mail_logo) = (&brand.app_name, &brand.mail_logo);
+        Ok(Message::new().subject(format!("Test email from {app_name}")).view(view(
+            "mail.test-email",
+            data! { name => self.name, app_name, mail_logo },
+        )))
     }
 }

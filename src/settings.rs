@@ -36,8 +36,20 @@ pub struct Mail {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Branding {
+    /// The logo's file name under [`LOGO_DIRECTORY`] on the default storage disk, like `<sha256 prefix>.png`.
+    pub logo: Option<String>,
+}
+
+/// Where uploaded logos are kept on the default storage disk.
+pub const LOGO_DIRECTORY: &str = "branding";
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Settings {
     pub general: General,
+    #[serde(default)]
+    pub branding: Branding,
     /// Saved only once an admin changes the mail settings, so `.env` stays in charge until then.
     pub mail: Option<Mail>,
 }
@@ -48,6 +60,7 @@ impl Settings {
         cache::remember(CACHE_KEY, 1.hour(), async || {
             Ok(Self {
                 general: group("general").await?.unwrap_or_default(),
+                branding: group("branding").await?.unwrap_or_default(),
                 mail: group("mail").await?,
             })
         })
@@ -60,6 +73,32 @@ impl Settings {
 
     pub async fn save_mail(mail: &Mail) -> laravel::Result<()> {
         save("mail", mail).await
+    }
+
+    pub async fn save_branding(branding: &Branding) -> laravel::Result<()> {
+        save("branding", branding).await
+    }
+
+    /// Where browsers load the logo from.
+    pub fn logo_url(&self) -> Option<String> {
+        let logo = self.branding.logo.as_ref()?;
+        let base = laravel::config().app.url.trim_end_matches('/').to_owned();
+
+        Some(format!("{base}/api/v1/branding/{logo}"))
+    }
+
+    /// The logo for email headers: the uploaded one when mail clients can show it, or `MAIL_LOGO_URL`.
+    pub fn mail_logo(&self) -> Option<String> {
+        let shows_in_mail = self
+            .branding
+            .logo
+            .as_deref()
+            .is_some_and(|logo| [".png", ".jpg", ".gif"].iter().any(|ext| logo.ends_with(ext)));
+        if shows_in_mail {
+            return self.logo_url();
+        }
+
+        laravel::config().mail.logo.clone()
     }
 
     pub fn name(&self) -> String {
