@@ -1,7 +1,7 @@
 use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::prelude::*;
 
-use crate::http::handlers::{account, admin, auth, meta, openapi, servers};
+use crate::http::handlers::{account, admin, auth, branding, meta, openapi, servers};
 use crate::http::middleware::{AuthenticateSessionOrKey, accept_json, root_admin, session_only};
 
 /// The API the SPA talks to. It lives in the `web` group so it gets the session and CSRF protection. Most of it also
@@ -9,6 +9,7 @@ use crate::http::middleware::{AuthenticateSessionOrKey, accept_json, root_admin,
 pub fn routes(route: &mut Router) {
     route.prefix("/api/v1").middleware(accept_json).group(|route| {
         route.get("/meta", meta::show);
+        route.get("/branding/{file}", branding::show);
         route.get("/openapi.json", openapi::show);
 
         route.post("/auth/login", auth::session::store);
@@ -148,6 +149,8 @@ pub fn routes(route: &mut Router) {
                 route.get("/settings", admin::settings::show);
                 route.put("/settings/general", admin::settings::general::update);
                 route.put("/settings/mail", admin::settings::mail::update);
+                route.post("/settings/logo", admin::settings::logo::store);
+                route.delete("/settings/logo", admin::settings::logo::destroy);
                 route
                     .post("/settings/mail/test", admin::settings::test_email::store)
                     .middleware(Throttle::per(5, 1.minutes()).bucket("test-email"));
