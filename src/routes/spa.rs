@@ -66,6 +66,27 @@ pub fn routes(route: &mut Router) {
             route.patch("/servers/{server}/users/{user}", servers::subusers::update);
             route.delete("/servers/{server}/users/{user}", servers::subusers::destroy);
 
+            route.get("/servers/{server}/backups", servers::backups::index);
+            route.post("/servers/{server}/backups", servers::backups::store);
+            route.get("/servers/{server}/backups/{backup}", servers::backups::show);
+            route.delete("/servers/{server}/backups/{backup}", servers::backups::destroy);
+            route.put(
+                "/servers/{server}/backups/{backup}/lock",
+                servers::backups::lock::update,
+            );
+            route.delete(
+                "/servers/{server}/backups/{backup}/lock",
+                servers::backups::lock::destroy,
+            );
+            route.get(
+                "/servers/{server}/backups/{backup}/download",
+                servers::backups::download::show,
+            );
+            route.post(
+                "/servers/{server}/backups/{backup}/restore",
+                servers::backups::restore::store,
+            );
+
             route.prefix("/servers/{server}/files").group(|route| {
                 route.get("/list", servers::files::index);
                 route.get("/contents", servers::files::contents::show);

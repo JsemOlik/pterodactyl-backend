@@ -1,5 +1,6 @@
 //! A server's files, through Wings' `/api/servers/{uuid}/files` endpoints.
 
+pub use super::error;
 use laravel::http::client;
 use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -173,32 +174,4 @@ pub async fn pull(node: &Node, server: &Server, pull: &Pull<'_>) -> Result<(), c
     request.post(path(server, "pull")).json(pull).await?;
 
     Ok(())
-}
-
-/// The response for a failed file request. Wings' own refusals (a missing file, a path outside the server, a full
-/// disk) keep their status and message; Wings failing gives a 502 with what it said, and no answer a 502 saying so.
-pub fn error(node: &Node, server: &Server, error: client::Error) -> laravel::Error {
-    #[derive(Deserialize)]
-    struct WingsError {
-        error: String,
-    }
-
-    tracing::warn!(server = server.id, %error, "a file request to Wings failed");
-    let client::Error::Status(response) = &error else {
-        return laravel::abort_with(502, format!("Couldn't reach Wings on {}.", node.name));
-    };
-    let message = response.json::<WingsError>().map(|body| body.error).ok();
-    match response.status().as_u16() {
-        status @ (400 | 404 | 409 | 413 | 422) => laravel::abort_with(
-            if status == 400 { 422 } else { status },
-            message.unwrap_or_else(|| "Wings refused the request.".to_owned()),
-        ),
-        _ => laravel::abort_with(
-            502,
-            match message {
-                Some(message) => format!("Wings on {} couldn't do that: {message}", node.name),
-                None => format!("Wings on {} couldn't do that.", node.name),
-            },
-        ),
-    }
 }
