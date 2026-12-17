@@ -24,12 +24,23 @@ The SPA's dev server proxies `/api` to this server, so the browser sees one orig
 
 The OpenAPI document for `/api/v1` is served at `/api/v1/openapi.json` and can be written to a file with `laravel p:openapi --output openapi.json`.
 
+## Moving from Pterodactyl Panel
+
+`laravel p:import` copies a Pterodactyl Panel 1.11 or 2.x database (MySQL or MariaDB) into a freshly migrated panel. It asks for the old database's URL and the old panel's `APP_KEY`, which decrypts the node tokens, two-factor secrets, API keys and database passwords. Rows keep their ids and servers their UUIDs, so Wings connects as before once this panel takes the old one's URL. Nothing is changed on the old database, and a failed import copies nothing.
+
+```shell
+laravel migrate
+laravel p:import --from mysql://pterodactyl:password@127.0.0.1:3306/panel
+```
+
+What doesn't carry over is listed when it finishes: recovery codes (only their hashes were kept), application API keys, panel settings and tags on nodes.
+
 ## Checks
 
 ```shell
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
-cargo test
+cargo test   # with TEST_DATABASE_* pointing at a MySQL or MariaDB server for the database and import tests
 ```
 
 ## License

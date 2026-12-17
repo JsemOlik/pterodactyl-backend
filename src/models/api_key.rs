@@ -81,6 +81,7 @@ pub fn parse_range(input: &str) -> Option<IpNet> {
         .or_else(|| input.parse::<IpAddr>().ok().map(IpNet::from))
 }
 
-fn hash(secret: &str) -> String {
+/// How a key's secret, the part after its identifier, is stored.
+pub fn hash(secret: &str) -> String {
     hex::encode(Sha256::digest(secret))
 }

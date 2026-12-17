@@ -21,7 +21,7 @@ mod user;
 
 pub use activity_log::{ActivityLog, ActivityLogSubject};
 pub use allocation::{Allocation, AllocationFactory, ExpandError, MAX_ALLOCATIONS};
-pub use api_key::{ApiKey, NewToken, parse_range};
+pub use api_key::{ApiKey, NewToken, hash as hash_api_key_secret, parse_range};
 pub use backup::{Backup, BackupDisk, BackupFactory};
 pub use database::{Database, DatabaseFactory, DatabaseHost, DatabaseHostFactory};
 pub use deploy_key::DeployKey;
