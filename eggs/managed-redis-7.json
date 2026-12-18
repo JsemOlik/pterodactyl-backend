@@ -1,0 +1,31 @@
+{
+  "meta": {
+    "version": "PTDL_v2",
+    "update_url": null
+  },
+  "name": "Managed Redis 7",
+  "author": "Pterodactyl Panel",
+  "description": "One password-protected login for database 0 with append-only persistence. Stop the server to rotate credentials.",
+  "features": [
+    "managed_redis"
+  ],
+  "docker_images": {
+    "Redis 7": "ghcr.io/pterodactyl/yolks:redis_7"
+  },
+  "file_denylist": [],
+  "startup": "exec bash /home/container/managed-redis.sh",
+  "config": {
+    "files": "{}",
+    "startup": "{\"done\": \"Ready to accept connections\"}",
+    "logs": "{}",
+    "stop": "^SIGTERM"
+  },
+  "scripts": {
+    "installation": {
+      "script": "#!/bin/ash\nset -eu\ncat > /mnt/server/managed-redis.sh <<'SCRIPT'\nset -euo pipefail\n: \"${P_DATABASE_PASSWORD:?Missing managed Redis credentials}\" \"${SERVER_PORT:?}\"\numask 077\nhash=$(printf %s \"$P_DATABASE_PASSWORD\" | sha256sum)\nunset P_DATABASE_PASSWORD\nprintf 'user default reset on #%s ~* &* +@all -@admin -@dangerous +info\\n' \"${hash%% *}\" > /tmp/managed.acl\nexec redis-server --bind 0.0.0.0 --port \"$SERVER_PORT\" --dir /home/container --databases 1 --aclfile /tmp/managed.acl --appendonly yes --appendfsync everysec\nSCRIPT\n",
+      "container": "ghcr.io/pterodactyl/installers:alpine",
+      "entrypoint": "ash"
+    }
+  },
+  "variables": []
+}

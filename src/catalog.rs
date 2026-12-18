@@ -9,7 +9,14 @@ use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
 
 /// Stable IDs only. Never resolve a client-supplied path on disk.
-pub const MANAGED: &[(&str, &str)] = &[("managed:postgres-17", include_str!("../eggs/managed-postgres-17.json"))];
+pub const MANAGED: &[(&str, &str)] = &[
+    ("managed:postgres-17", include_str!("../eggs/managed-postgres-17.json")),
+    (
+        "managed:mariadb-11.8",
+        include_str!("../eggs/managed-mariadb-11.8.json"),
+    ),
+    ("managed:redis-7", include_str!("../eggs/managed-redis-7.json")),
+];
 
 pub fn parse_managed(json: &str) -> laravel::Result<crate::ptdl::EggFile> {
     let value = serde_json::from_str(json).map_err(|_| laravel::abort(500))?;

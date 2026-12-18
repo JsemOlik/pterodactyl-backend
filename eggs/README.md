@@ -1,24 +1,32 @@
-# Managed PostgreSQL 17
+# Managed database eggs
 
-Run the panel migration before deploying the matching frontend. Open
-Admin → Eggs → Browse catalog and import Managed PostgreSQL 17. Create a new server
-with a dedicated allocation and installation scripts enabled. Wings needs
-`postgres:17-alpine` for installation and
-`ghcr.io/pterodactyl/yolks:postgres_17` at runtime. No Wings changes are required.
+Open Admin → Eggs → Browse catalog and filter by Managed. Import a template
+and create a new server with a dedicated allocation and installation scripts
+enabled. No Wings changes or additional migrations are needed for MariaDB or Redis.
 
-The egg uses the `managed_postgres` feature and the database kind. Changing
-the kind of an existing server does not convert its data or provision a login.
-Keep the panel application key safe. It protects the generated password.
+| Template | Login | Database | Data under /home/container | Runtime image |
+| --- | --- | --- | --- | --- |
+| PostgreSQL 17 | app | app | postgres_db | `ghcr.io/pterodactyl/yolks:postgres_17` |
+| MariaDB 11.8 | app | app | mysql | `ghcr.io/ptero-eggs/yolks:mariadb_11.8` |
+| Redis 7 | default | 0 | appendonlydir and dump.rdb | `ghcr.io/pterodactyl/yolks:redis_7` |
 
-The server creates the database and login named `app` on first boot and
-stores data in `/home/container/postgres_db`. Stop it to rotate credentials.
-The next start applies the current panel password before accepting TCP connections.
+PostgreSQL installs with `postgres:17-alpine`. MariaDB and Redis use
+`ghcr.io/pterodactyl/installers:alpine`. Changing an egg's kind does not
+convert existing data or provision a login. Keep the application key safe.
+It protects the generated passwords.
 
-Use a protected network or a TLS tunnel. The egg does not configure TLS.
+Stop the server to rotate credentials. The next start applies the current
+panel password before accepting TCP connections. MariaDB starts a private
+socket-only bootstrap instance, then launches the authenticated server
+on the allocation. Its app login has privileges only on the app database.
+Redis uses a single logical database and an append-only file synced every
+second. Its ACL restricts administrative and dangerous commands.
+
+Use a protected network or TLS tunnel. The eggs do not configure TLS.
 Database servers disable client files, SFTP, console commands, startup edits
 and external databases. Grant backup access only to trusted operators.
 A restore can replace the startup script and database files.
-Stop PostgreSQL before taking a filesystem backup for a consistent snapshot.
+Stop the database before taking a filesystem backup for a consistent snapshot.
 
 ## Adding workloads
 

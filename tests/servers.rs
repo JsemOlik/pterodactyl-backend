@@ -819,3 +819,45 @@ async fn database_limits_apply_even_to_the_owner_and_wings(app: Application) -> 
     assert!(!permissions.iter().any(|key| key == "*" || key == "control.console"));
     Ok(())
 }
+
+#[laravel::test]
+async fn managed_engines_use_their_own_logins_and_reject_ambiguous_eggs(app: Application) -> laravel::Result<()> {
+    let Setup { owner, mut server, .. } = setup().await?;
+    let mut egg = Egg::find_or_fail(server.egg_id).await?;
+    update!(server {
+        database_password: "managed-test"
+    })
+    .await?;
+    for (engine, username, database) in [("mariadb", "app", "app"), ("redis", "default", "0")] {
+        update!(egg {
+            kind: app::models::EggKind::Database,
+            features: Json(vec![format!("managed_{engine}")])
+        })
+        .await?;
+        app.get(url(&server, ""))
+            .acting_as(&owner)
+            .await
+            .assert_ok()
+            .assert_json_path("engine", json!(engine))
+            .assert_json_path("egg_icon", json!(engine));
+        app.get(url(&server, "/connection"))
+            .acting_as(&owner)
+            .await
+            .assert_ok()
+            .assert_json_path("username", json!(username))
+            .assert_json_path("database", json!(database));
+        let raw = app::wings::server::load(vec![server.clone()]).await?;
+        assert_eq!(raw[0].settings["environment"]["P_DATABASE_PASSWORD"], "managed-test");
+    }
+    update!(egg {
+        features: Json(vec!["managed_redis".to_string(), "managed_mariadb".to_string()])
+    })
+    .await?;
+    app.get(url(&server, "/connection"))
+        .acting_as(&owner)
+        .await
+        .assert_not_found();
+    let raw = app::wings::server::load(vec![server]).await?;
+    assert!(raw[0].settings["environment"].get("P_DATABASE_PASSWORD").is_none());
+    Ok(())
+}

@@ -189,22 +189,42 @@ async fn only_admins_use_the_catalog(app: Application) -> laravel::Result<()> {
 async fn managed_eggs_are_listed_and_imported_offline(app: Application) -> laravel::Result<()> {
     let admin = User::factory().admin().create().await?;
     let http = client::fake();
-    app.get("/api/v1/admin/eggs/catalog/managed")
-        .acting_as(&admin)
-        .await
-        .assert_ok()
-        .assert_json_path("data.0.id", json!("managed:postgres-17"))
-        .assert_json_path("data.0.category", json!("managed"))
-        .assert_json_path("data.0.icon", json!("postgresql"))
-        .assert_json_path("data.0.source_url", json!(null));
-    app.post("/api/v1/admin/eggs/catalog/import")
-        .acting_as(&admin)
-        .json(json!({"catalog_id":"managed:postgres-17"}))
-        .await
-        .assert_created()
-        .assert_json_path("kind", json!("database"))
-        .assert_json_path("features.0", json!("managed_postgres"))
-        .assert_json_path("name", json!("Managed PostgreSQL 17"));
+    let catalog = app.get("/api/v1/admin/eggs/catalog/managed").acting_as(&admin).await;
+    catalog.assert_ok();
+    let entries = catalog.json();
+    for (id, icon, feature, name) in [
+        (
+            "managed:postgres-17",
+            "postgresql",
+            "managed_postgres",
+            "Managed PostgreSQL 17",
+        ),
+        (
+            "managed:mariadb-11.8",
+            "mariadb",
+            "managed_mariadb",
+            "Managed MariaDB 11.8",
+        ),
+        ("managed:redis-7", "redis", "managed_redis", "Managed Redis 7"),
+    ] {
+        let entry = entries["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == id)
+            .unwrap();
+        assert_eq!(entry["category"], "managed");
+        assert_eq!(entry["icon"], icon);
+        assert!(entry["source_url"].is_null());
+        app.post("/api/v1/admin/eggs/catalog/import")
+            .acting_as(&admin)
+            .json(json!({"catalog_id":id}))
+            .await
+            .assert_created()
+            .assert_json_path("kind", json!("database"))
+            .assert_json_path("features.0", json!(feature))
+            .assert_json_path("name", json!(name));
+    }
     app.post("/api/v1/admin/eggs/catalog/import")
         .acting_as(&admin)
         .json(json!({"catalog_id":"managed:unknown"}))
