@@ -51,7 +51,7 @@ async fn renaming_the_panel_shows_everywhere(app: Application) -> laravel::Resul
 
     app.put("/api/v1/admin/settings/general")
         .acting_as(&admin)
-        .json(json!({ "name": "  Game Host  " }))
+        .json(json!({ "name": "  Game Host  ", "default_theme": "system" }))
         .await
         .assert_ok()
         .assert_json_path("general.name", json!("Game Host"));
@@ -218,9 +218,36 @@ async fn only_admins_see_or_change_settings(app: Application) -> laravel::Result
         .assert_forbidden();
     app.put("/api/v1/admin/settings/general")
         .acting_as(&user)
-        .json(json!({ "name": "Mine" }))
+        .json(json!({ "name": "Mine", "default_theme": "dark" }))
         .await
         .assert_forbidden();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_default_theme_reaches_every_browser(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+
+    app.get("/api/v1/meta")
+        .await
+        .assert_json_path("default_theme", json!("system"));
+    app.put("/api/v1/admin/settings/general")
+        .acting_as(&admin)
+        .json(json!({ "name": "Pterodactyl", "default_theme": "classic" }))
+        .await
+        .assert_ok()
+        .assert_json_path("general.default_theme", json!("classic"));
+    // Guests see it too, so the sign-in page already has the panel's look.
+    app.get("/api/v1/meta")
+        .await
+        .assert_json_path("default_theme", json!("classic"));
+
+    app.put("/api/v1/admin/settings/general")
+        .acting_as(&admin)
+        .json(json!({ "name": "Pterodactyl", "default_theme": "neon" }))
+        .await
+        .assert_invalid(&["default_theme"]);
 
     Ok(())
 }

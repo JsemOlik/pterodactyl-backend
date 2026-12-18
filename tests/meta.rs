@@ -5,7 +5,7 @@ async fn meta_describes_the_panel(app: Application) {
     app.get("/api/v1/meta")
         .await
         .assert_ok()
-        .assert_json(json!({ "name": "Pterodactyl", "version": env!("CARGO_PKG_VERSION") }));
+        .assert_json(json!({ "name": "Pterodactyl", "default_theme": "system", "version": env!("CARGO_PKG_VERSION") }));
 }
 
 #[laravel::test]

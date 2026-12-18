@@ -209,7 +209,11 @@ async fn settings(source: &Source, report: &mut Report) -> laravel::Result<()> {
     let mut take = |key: &str| values.remove(key).filter(|value| !value.trim().is_empty());
 
     if let Some(name) = take("app:name") {
-        Settings::save_general(&General { name: Some(name) }).await?;
+        let general = General {
+            name: Some(name),
+            ..Settings::load().await?.general
+        };
+        Settings::save_general(&general).await?;
     }
 
     let host = take("mail:mailers:smtp:host");

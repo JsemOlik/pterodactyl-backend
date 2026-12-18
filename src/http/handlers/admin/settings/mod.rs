@@ -9,7 +9,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use crate::settings::Settings;
+use crate::settings::{Settings, Theme};
 use crate::smtp::SmtpConfig;
 
 #[derive(Serialize, ToSchema)]
@@ -23,6 +23,8 @@ pub struct SettingsResource {
 pub struct GeneralResource {
     /// Shown in the browser tab, emails and authenticator apps.
     pub name: String,
+    /// The theme for browsers where nobody picked one.
+    pub default_theme: Theme,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -55,7 +57,10 @@ impl SettingsResource {
         let mailer = laravel::config().mail.default.clone();
 
         Ok(Self {
-            general: GeneralResource { name: settings.name() },
+            general: GeneralResource {
+                name: settings.name(),
+                default_theme: settings.default_theme(),
+            },
             branding: BrandingResource {
                 logo_url: settings.logo_url(),
             },
