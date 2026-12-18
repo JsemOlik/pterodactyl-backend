@@ -1,0 +1,31 @@
+{
+  "meta": {
+    "version": "PTDL_v2",
+    "update_url": null
+  },
+  "name": "Managed MariaDB 11.8",
+  "author": "Pterodactyl Panel",
+  "description": "One login scoped to the app database. Stop the server to rotate credentials.",
+  "features": [
+    "managed_mariadb"
+  ],
+  "docker_images": {
+    "MariaDB 11.8": "ghcr.io/ptero-eggs/yolks:mariadb_11.8"
+  },
+  "file_denylist": [],
+  "startup": "exec bash /home/container/managed-mariadb.sh",
+  "config": {
+    "files": "{}",
+    "startup": "{\"done\": \"mariadbd: ready for connections.\"}",
+    "logs": "{}",
+    "stop": "^SIGTERM"
+  },
+  "scripts": {
+    "installation": {
+      "script": "#!/bin/ash\nset -eu\ncd /mnt/server\ncat > .my.cnf <<'CONFIG'\n[client-server]\nsocket=/tmp/managed.sock\n[client]\nuser=container\n[mariadbd]\nskip-networking\nskip-grant-tables\npid-file=/tmp/bootstrap.pid\nlog-error=/tmp/bootstrap.log\n[mariadb-install-db]\nskip-test-db\nCONFIG\ncat > managed-mariadb.sh <<'SCRIPT'\nset -eu\n: \"${P_DATABASE_PASSWORD:?Missing managed MariaDB credentials}\" \"${SERVER_PORT:?}\"\n[[ $P_DATABASE_PASSWORD =~ ^[a-zA-Z0-9]+$ ]] || exit 1\nunset LD_PRELOAD\n# The image starts a private, socket-only instance before running STARTUP.\nmariadb --protocol=socket -u container <<SQL\nFLUSH PRIVILEGES;\nCREATE DATABASE IF NOT EXISTS app;\nCREATE USER IF NOT EXISTS 'app'@'%' IDENTIFIED BY '$P_DATABASE_PASSWORD';\nALTER USER 'app'@'%' IDENTIFIED BY '$P_DATABASE_PASSWORD';\nGRANT ALL PRIVILEGES ON app.* TO 'app'@'%';\nSHUTDOWN;\nSQL\nunset P_DATABASE_PASSWORD\nfor i in {1..120}; do [ -e /tmp/bootstrap.pid ] || break; sleep 0.5; done\n[ ! -e /tmp/bootstrap.pid ] || exit 1\nexec mariadbd --no-defaults --datadir=/home/container/mysql --socket=/tmp/managed.sock --pid-file=/tmp/managed.pid --skip-name-resolve --bind-address=0.0.0.0 --port=\"$SERVER_PORT\"\nSCRIPT\n",
+      "container": "ghcr.io/pterodactyl/installers:alpine",
+      "entrypoint": "ash"
+    }
+  },
+  "variables": []
+}

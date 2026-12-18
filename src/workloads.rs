@@ -27,6 +27,8 @@ pub enum Capability {
 #[serde(rename_all = "snake_case")]
 pub enum DatabaseEngine {
     Postgresql,
+    Mariadb,
+    Redis,
 }
 
 /// Contract between the panel and an egg that applies a generated login on boot.
@@ -39,14 +41,32 @@ pub struct ManagedDatabase {
     pub password_env: &'static str,
 }
 
-const ENGINES: &[ManagedDatabase] = &[ManagedDatabase {
-    engine: DatabaseEngine::Postgresql,
-    feature: "managed_postgres",
-    icon: EggIcon::Postgresql,
-    username: "app",
-    database: "app",
-    password_env: "P_DATABASE_PASSWORD",
-}];
+const ENGINES: &[ManagedDatabase] = &[
+    ManagedDatabase {
+        engine: DatabaseEngine::Postgresql,
+        feature: "managed_postgres",
+        icon: EggIcon::Postgresql,
+        username: "app",
+        database: "app",
+        password_env: "P_DATABASE_PASSWORD",
+    },
+    ManagedDatabase {
+        engine: DatabaseEngine::Mariadb,
+        feature: "managed_mariadb",
+        icon: EggIcon::Mariadb,
+        username: "app",
+        database: "app",
+        password_env: "P_DATABASE_PASSWORD",
+    },
+    ManagedDatabase {
+        engine: DatabaseEngine::Redis,
+        feature: "managed_redis",
+        icon: EggIcon::Redis,
+        username: "default",
+        database: "0",
+        password_env: "P_DATABASE_PASSWORD",
+    },
+];
 
 pub fn managed_engine(features: &[String]) -> Option<&'static ManagedDatabase> {
     let mut matched = ENGINES
