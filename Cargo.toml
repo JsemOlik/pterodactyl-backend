@@ -31,6 +31,7 @@ totp-rs = { version = "6", default-features = false, features = ["gen_secret", "
 tracing = "0.1"
 url = "2"
 utoipa = { version = "6", features = ["uuid"] }
+webauthn-rs = { version = "0.6", features = ["danger-allow-state-serialisation", "conditional-ui"] }
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
 [profile.dev]

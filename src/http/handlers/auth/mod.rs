@@ -1,4 +1,5 @@
 pub mod checkpoint;
+pub mod passkey;
 pub mod password;
 pub mod session;
 
@@ -14,6 +15,8 @@ use crate::models::User;
 #[derive(Serialize, ToSchema)]
 pub struct LoginResult {
     pub two_factor_required: bool,
+    /// While two-factor authentication is required: whether the user has a passkey to use instead of a code.
+    pub passkey_available: bool,
     pub account: Option<AccountResource>,
 }
 
@@ -21,13 +24,15 @@ impl LoginResult {
     pub async fn complete(user: &User) -> laravel::Result<Self> {
         Ok(Self {
             two_factor_required: false,
+            passkey_available: false,
             account: Some(AccountResource::new(user).await?),
         })
     }
 
-    pub const fn two_factor_required() -> Self {
+    pub const fn two_factor_required(passkey_available: bool) -> Self {
         Self {
             two_factor_required: true,
+            passkey_available,
             account: None,
         }
     }

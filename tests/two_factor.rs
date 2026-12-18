@@ -39,7 +39,7 @@ async fn a_correct_password_asks_for_the_second_factor(app: Application) -> lara
     begin_login(&app, &user)
         .await
         .assert_ok()
-        .assert_json(json!({ "two_factor_required": true, "account": null }))
+        .assert_json(json!({ "two_factor_required": true, "passkey_available": false, "account": null }))
         .assert_guest();
 
     Ok(())

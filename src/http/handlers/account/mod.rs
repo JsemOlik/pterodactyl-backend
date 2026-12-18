@@ -10,6 +10,7 @@ use crate::models::{AdminAccess, AdminPermissions, User};
 pub mod activity;
 pub mod api_keys;
 pub mod email;
+pub mod passkeys;
 pub mod password;
 pub mod ssh_keys;
 pub mod two_factor;

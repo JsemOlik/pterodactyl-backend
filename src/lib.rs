@@ -11,6 +11,7 @@ pub mod jobs;
 pub mod mail;
 pub mod models;
 pub mod openapi;
+pub mod passkeys;
 pub mod permissions;
 pub mod ptdl;
 pub mod routes;
