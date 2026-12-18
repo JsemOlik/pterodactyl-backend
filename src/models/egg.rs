@@ -13,6 +13,7 @@ use crate::models::{EggVariable, Mount, Tag};
 #[serde(rename_all = "snake_case")]
 pub enum EggKind {
     Game,
+    Database,
 }
 
 /// One of the game icons the panel ships, shown for an egg's servers that have no icon of their own.
@@ -78,6 +79,18 @@ pub struct Egg {
     pub tags: BelongsToMany<Tag>,
     #[belongs_to_many]
     pub mounts: BelongsToMany<Mount>,
+}
+
+pub const POSTGRES_FEATURE: &str = "managed_postgres";
+
+impl Egg {
+    pub fn managed_postgres(&self) -> bool {
+        self.kind == EggKind::Database && self.features.iter().any(|f| f == POSTGRES_FEATURE)
+    }
+
+    pub fn reports_players(&self) -> bool {
+        self.kind == EggKind::Game && self.features.iter().any(|f| f == "eula")
+    }
 }
 
 #[factory(Egg)]

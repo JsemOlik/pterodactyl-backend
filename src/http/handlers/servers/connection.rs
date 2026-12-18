@@ -1,0 +1,109 @@
+use laravel::model::update;
+use laravel::prelude::*;
+use serde::Serialize;
+use utoipa::ToSchema;
+
+use crate::http::server_access::ClientServer;
+use crate::models::{Allocation, Egg};
+use crate::wings;
+
+#[derive(Serialize, ToSchema)]
+pub struct Connection {
+    host: String,
+    port: i32,
+    database: String,
+    username: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct Password {
+    password: String,
+}
+
+async fn authorize(access: &ClientServer) -> laravel::Result<()> {
+    if !access.has_full_access() {
+        return Err(laravel::abort(403));
+    }
+    if access.server.database_password.is_none() || !Egg::find_or_fail(access.server.egg_id).await?.managed_postgres() {
+        return Err(laravel::abort(404));
+    }
+    Ok(())
+}
+
+#[utoipa::path(
+    get, path = "/api/v1/servers/{server}/connection", operation_id = "getMyServerConnection",
+    tag = "servers",
+    params(("server" = String, Path, description = "The server's UUID or short id")),
+    responses((status = 200, body = Connection), (status = 403), (status = 404), (status = 409))
+)]
+pub async fn show(access: ClientServer) -> laravel::Result<Json<Connection>> {
+    authorize(&access).await?;
+    let allocation = Allocation::find_or_fail(access.server.allocation_id).await?;
+    let host = allocation
+        .ip_alias
+        .filter(|alias| !alias.trim().is_empty())
+        .unwrap_or_else(|| {
+            if allocation.ip.is_unspecified() {
+                access.node.fqdn.clone()
+            } else {
+                allocation.ip.to_string()
+            }
+        });
+    Ok(Json(Connection {
+        host,
+        port: allocation.port,
+        database: "app".into(),
+        username: "app".into(),
+    }))
+}
+
+fn secret(password: String) -> Response {
+    Json(Password { password })
+        .into_response()
+        .with_headers([("cache-control", "no-store")])
+}
+
+#[utoipa::path(
+    post, path = "/api/v1/servers/{server}/connection/password", operation_id = "revealMyServerPassword",
+    tag = "servers",
+    params(("server" = String, Path, description = "The server's UUID or short id")),
+    responses((status = 200, body = Password), (status = 403), (status = 404), (status = 409))
+)]
+pub async fn reveal(access: ClientServer) -> laravel::Result<Response> {
+    authorize(&access).await?;
+    Ok(secret(
+        access
+            .server
+            .database_password
+            .as_ref()
+            .ok_or_else(|| laravel::abort(404))?
+            .to_string(),
+    ))
+}
+
+/// The managed egg sets the role password before listening on its allocation.
+#[utoipa::path(
+    put, path = "/api/v1/servers/{server}/connection/password", operation_id = "rotateMyServerPassword",
+    tag = "servers",
+    params(("server" = String, Path, description = "The server's UUID or short id")),
+    responses((status = 200, body = Password), (status = 403), (status = 404), (status = 409), (status = 502))
+)]
+pub async fn update(mut access: ClientServer) -> laravel::Result<Response> {
+    authorize(&access).await?;
+    let details = wings::server_details(&access.node, &access.server)
+        .await
+        .map_err(|_| laravel::abort(502))?;
+    if details.state != "offline" {
+        return Err(laravel::abort_with(
+            409,
+            "Stop the server before rotating its password.",
+        ));
+    }
+    let password = laravel::str::random(32);
+    let server = &mut access.server;
+    update!(server {
+        database_password: &password
+    })
+    .await?;
+    Ok(secret(password))
+}

@@ -37,10 +37,15 @@ pub struct NewServer {
 
 /// Makes the server, then has Wings install it. When Wings can't be reached, nothing is kept.
 pub async fn create(new: NewServer) -> laravel::Result<Server> {
+    let password = crate::models::Egg::find_or_fail(new.egg_id)
+        .await?
+        .managed_postgres()
+        .then(|| laravel::str::random(32));
     let (uuid, short_id) = Server::new_identity();
     let server = db::transaction(async |_| {
         let server = create!(Server {
             uuid,
+            database_password: password.clone(),
             short_id: &short_id,
             external_id: new.external_id.clone(),
             node_id: new.primary.node_id,

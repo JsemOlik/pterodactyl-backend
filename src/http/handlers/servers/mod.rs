@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::http::server_access::{ClientServer, ServerAccess};
-use crate::models::{AdminAccess, Egg, EggIcon, Server, ServerStatus, ServerTransfer, Subuser};
+use crate::models::{AdminAccess, Egg, EggIcon, EggKind, Server, ServerStatus, ServerTransfer, Subuser};
 use crate::openapi::Page;
 use crate::permissions::Permission;
 
@@ -20,6 +20,7 @@ pub mod activity;
 pub mod allocations;
 pub mod backups;
 pub mod command;
+pub mod connection;
 pub mod databases;
 pub mod files;
 pub mod icon;
@@ -69,10 +70,35 @@ pub struct PrimaryAllocation {
     pub port: i32,
 }
 
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Capability {
+    Console,
+    Files,
+    Sftp,
+    Players,
+    ConnectionInfo,
+}
+
+fn capabilities(server: &Server) -> Vec<Capability> {
+    use Capability::*;
+    let egg = &server.egg;
+    let mut result = vec![Console, Files, Sftp];
+    if egg.reports_players() {
+        result.push(Players);
+    }
+    if egg.managed_postgres() && server.database_password.is_some() {
+        result.push(ConnectionInfo);
+    }
+    result
+}
+
 /// A server, as its owner (or a root admin) sees it.
 #[derive(Serialize, ToSchema)]
 #[schema(as = MyServer)]
 pub struct ServerResource {
+    pub kind: EggKind,
+    pub capabilities: Vec<Capability>,
     #[schema(value_type = String, format = Uuid)]
     pub uuid: Uuid,
     /// The first eight characters of the UUID. Either one works in URLs.
@@ -105,6 +131,8 @@ impl ServerResource {
     fn new(access: &ServerAccess, server: &Server) -> Self {
         let node = &access.node;
         Self {
+            kind: server.egg.kind,
+            capabilities: capabilities(server),
             uuid: server.uuid,
             short_id: server.short_id.clone(),
             name: server.name.clone(),

@@ -189,6 +189,7 @@ pub async fn index(Query(filters): Query<EggFilters>) -> laravel::Result<Json<Pa
 #[validate(authenticated)]
 #[derive(ToSchema)]
 pub struct EggInput {
+    kind: Option<EggKind>,
     #[validate(required, max_length(191))]
     name: String,
     #[validate(required, max_length(191))]
@@ -268,6 +269,7 @@ pub async fn store(Valid(input): Valid<EggInput>) -> laravel::Result<(StatusCode
 
     let egg = create!(Egg {
         uuid: laravel::str::uuid(),
+        kind: input.kind.unwrap_or(EggKind::Game),
         name: input.name.trim(),
         author: input.author.trim(),
         description: blank(input.description),
@@ -315,7 +317,9 @@ pub async fn show(egg: Egg) -> laravel::Result<Json<EggResource>> {
 pub async fn update(mut egg: Egg, Valid(input): Valid<EggInput>) -> laravel::Result<Json<EggResource>> {
     input.check()?;
 
+    let kind = input.kind.unwrap_or(egg.kind);
     update!(egg {
+        kind,
         name: input.name.trim(),
         author: input.author.trim(),
         description: blank(input.description),

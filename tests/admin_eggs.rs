@@ -220,12 +220,14 @@ async fn admins_can_create_and_edit_eggs(app: Application) -> laravel::Result<()
 
     let mut input = egg_input();
     input["name"] = json!("Renamed");
+    input["kind"] = json!("database");
     input["icon"] = json!("cs2");
     app.put(format!("/api/v1/admin/eggs/{id}"))
         .acting_as(&admin)
         .json(input)
         .await
         .assert_ok()
+        .assert_json_path("kind", json!("database"))
         .assert_json_path("name", json!("Renamed"))
         .assert_json_path("icon", json!("cs2"))
         .assert_json_path("tags", json!([]));
@@ -414,5 +416,26 @@ async fn admins_can_manage_tags(app: Application) -> laravel::Result<()> {
         .assert_no_content();
     assert_eq!(Egg::query().count().await?, 1, "deleting a tag keeps its eggs");
 
+    Ok(())
+}
+
+#[laravel::test]
+async fn managed_postgres_template_imports_as_database(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let file: serde_json::Value = serde_json::from_str(include_str!("../eggs/managed-postgres-17.json")).unwrap();
+    app.post("/api/v1/admin/eggs/import")
+        .acting_as(&admin)
+        .json(file)
+        .await
+        .assert_created()
+        .assert_json_path("kind", json!("database"));
+    let mut input = egg_input();
+    input["kind"] = json!("database");
+    app.post("/api/v1/admin/eggs")
+        .acting_as(&admin)
+        .json(input)
+        .await
+        .assert_created()
+        .assert_json_path("kind", json!("database"));
     Ok(())
 }

@@ -24,7 +24,7 @@ pub async fn show(access: ClientServer) -> laravel::Result<Json<PlayerCount>> {
     let server = &access.server;
     // Minecraft: Java Edition eggs, and only they, ask players to accept the EULA.
     let egg = Egg::find_or_fail(server.egg_id).await?;
-    if !egg.features.0.iter().any(|feature| feature == "eula") {
+    if !egg.reports_players() {
         return Err(laravel::abort_with(
             404,
             "This server's game doesn't report its players.",
