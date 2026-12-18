@@ -15,6 +15,21 @@ pub enum EggKind {
     Game,
 }
 
+/// One of the game icons the panel ships, shown for an egg's servers that have no icon of their own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EggIcon {
+    Minecraft,
+    Cs2,
+    Rust,
+    Ark,
+    Gmod,
+    Insurgency,
+    Tf2,
+    Teamspeak,
+    Mumble,
+}
+
 /// A Docker image a server may run, with the label shown in the image picker.
 #[laravel::input]
 #[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
@@ -35,6 +50,7 @@ pub struct Egg {
     pub author: String,
     pub name: String,
     pub description: Option<String>,
+    pub icon: Option<EggIcon>,
     pub features: Json<Vec<String>>,
     pub docker_images: Json<Vec<DockerImage>>,
     pub file_denylist: Json<Vec<String>>,

@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::http::server_access::{ClientServer, ServerAccess};
-use crate::models::{AdminAccess, Egg, Server, ServerStatus, ServerTransfer, Subuser};
+use crate::models::{AdminAccess, Egg, EggIcon, Server, ServerStatus, ServerTransfer, Subuser};
 use crate::openapi::Page;
 use crate::permissions::Permission;
 
@@ -91,8 +91,8 @@ pub struct ServerResource {
     pub allocation: PrimaryAllocation,
     pub limits: Limits,
     pub feature_limits: FeatureLimits,
-    /// The egg's name, like `Paper` or `Rust`. The panel picks a game icon from it when the server has none.
-    pub egg: String,
+    /// The game icon an admin picked for the server's egg, shown when the server has no icon of its own.
+    pub egg_icon: Option<EggIcon>,
     /// The egg's features, like `eula` or `java_version`, which turn on helpers in the console.
     pub egg_features: Vec<String>,
     pub image: String,
@@ -140,7 +140,7 @@ impl ServerResource {
                 allocations: server.allocation_limit,
                 backups: server.backup_limit,
             },
-            egg: server.egg.name.clone(),
+            egg_icon: server.egg.icon,
             egg_features: server.egg.features.0.clone(),
             image: server.image.clone(),
             permissions: access.permissions(),

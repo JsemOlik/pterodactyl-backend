@@ -17,6 +17,7 @@ fn egg_input() -> serde_json::Value {
         "name": "Custom",
         "author": "admin@example.com",
         "description": null,
+        "icon": null,
         "docker_images": [{ "name": "Debian", "image": "ghcr.io/parkervcp/yolks:debian" }],
         "startup": "./run.sh",
         "features": [],
@@ -213,18 +214,33 @@ async fn admins_can_create_and_edit_eggs(app: Application) -> laravel::Result<()
     created
         .assert_created()
         .assert_json_path("tags.0.slug", json!(&tag.slug))
-        .assert_json_path("kind", json!("game"));
+        .assert_json_path("kind", json!("game"))
+        .assert_json_path("icon", json!(null));
     let id = created.json()["id"].as_u64().unwrap();
 
     let mut input = egg_input();
     input["name"] = json!("Renamed");
+    input["icon"] = json!("cs2");
     app.put(format!("/api/v1/admin/eggs/{id}"))
         .acting_as(&admin)
         .json(input)
         .await
         .assert_ok()
         .assert_json_path("name", json!("Renamed"))
+        .assert_json_path("icon", json!("cs2"))
         .assert_json_path("tags", json!([]));
+    app.get("/api/v1/admin/eggs")
+        .acting_as(&admin)
+        .await
+        .assert_json_path("data.0.icon", json!("cs2"));
+
+    let mut unknown_icon = egg_input();
+    unknown_icon["icon"] = json!("doom");
+    app.put(format!("/api/v1/admin/eggs/{id}"))
+        .acting_as(&admin)
+        .json(unknown_icon)
+        .await
+        .assert_invalid(&["icon"]);
 
     let mut bad = egg_input();
     bad["docker_images"] = json!([]);
