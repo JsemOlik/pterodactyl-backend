@@ -4,7 +4,8 @@ use laravel::time::ToSpan;
 
 use crate::http::server_access::ClientServer;
 use crate::minecraft::{self, PlayerCount};
-use crate::models::{Allocation, Egg};
+use crate::models::Allocation;
+use crate::workloads::Capability;
 
 /// How many players are on a Minecraft: Java Edition server, out of how many it allows. The panel asks the server
 /// itself with the game's server list ping, at most every 15 seconds.
@@ -22,9 +23,7 @@ use crate::models::{Allocation, Egg};
 )]
 pub async fn show(access: ClientServer) -> laravel::Result<Json<PlayerCount>> {
     let server = &access.server;
-    // Minecraft: Java Edition eggs, and only they, ask players to accept the EULA.
-    let egg = Egg::find_or_fail(server.egg_id).await?;
-    if !egg.features.0.iter().any(|feature| feature == "eula") {
+    if !server.capabilities().contains(&Capability::Players) {
         return Err(laravel::abort_with(
             404,
             "This server's game doesn't report its players.",

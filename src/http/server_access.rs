@@ -46,7 +46,11 @@ impl<S: Send + Sync> FromRequestParts<S> for ServerAccess {
             Err(_) if server.len() == 8 => Server::short_id.eq(server.to_lowercase()),
             Err(_) => return Err(laravel::abort(404)),
         };
-        let server = Server::query().filter(lookup).with(Server::node).first().await?;
+        let server = Server::query()
+            .filter(lookup)
+            .with((Server::node, Server::egg))
+            .first()
+            .await?;
         let access = match server {
             Some(server) => {
                 let node = Node::clone(&server.node);
@@ -149,10 +153,35 @@ impl ServerAccess {
         permissions
     }
 
+    /// A wildcard also grants command input on Wings, even if the panel hides the console.
+    pub fn websocket_permissions(&self) -> Vec<String> {
+        if self
+            .server
+            .capabilities()
+            .contains(&crate::workloads::Capability::Console)
+        {
+            return self.permissions();
+        }
+        use Permission::*;
+        let mut keys: Vec<String> = [WebsocketConnect, ControlStart, ControlStop, ControlRestart, BackupRead]
+            .into_iter()
+            .filter(|p| self.can(*p))
+            .map(Permission::key)
+            .collect();
+        if self.staff {
+            keys.extend(ADMIN_WEBSOCKET.map(ToOwned::to_owned));
+        }
+        keys
+    }
+
     pub fn can(&self, permission: Permission) -> bool {
-        self.subuser_permissions
-            .as_ref()
-            .is_none_or(|granted| granted.contains(&permission))
+        permission
+            .capability()
+            .is_none_or(|cap| self.server.capabilities().contains(&cap))
+            && self
+                .subuser_permissions
+                .as_ref()
+                .is_none_or(|granted| granted.contains(&permission))
     }
 
     /// Owners and staff, who may do everything, including giving any permission to a subuser.

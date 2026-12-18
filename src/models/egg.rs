@@ -13,9 +13,10 @@ use crate::models::{EggVariable, Mount, Tag};
 #[serde(rename_all = "snake_case")]
 pub enum EggKind {
     Game,
+    Database,
 }
 
-/// One of the game icons the panel ships, shown for an egg's servers that have no icon of their own.
+/// One of the icons the panel ships, shown for an egg's servers that have no icon of their own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum EggIcon {
@@ -28,6 +29,9 @@ pub enum EggIcon {
     Tf2,
     Teamspeak,
     Mumble,
+    Postgresql,
+    Mariadb,
+    Redis,
 }
 
 /// A Docker image a server may run, with the label shown in the image picker.

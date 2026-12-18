@@ -311,6 +311,13 @@ fn grantable(
     requested: &[Permission],
     current: &[Permission],
 ) -> laravel::Result<Vec<Permission>> {
+    if requested.iter().any(|p| {
+        p.capability()
+            .is_some_and(|c| !access.server.capabilities().contains(&c))
+            && !current.contains(p)
+    }) {
+        return Err(laravel::abort(403));
+    }
     if !access.has_full_access() {
         let allowed = |permission: &Permission| access.can(*permission) || current.contains(permission);
         if !requested.iter().all(allowed) {

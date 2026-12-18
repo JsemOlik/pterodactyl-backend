@@ -34,6 +34,8 @@ pub struct Server {
     pub description: String,
     /// The icon's file name under [`ICON_DIRECTORY`](crate::servers::ICON_DIRECTORY), like `<sha256 prefix>.png`.
     pub icon: Option<String>,
+    #[serde(skip)]
+    pub database_password: Option<laravel::crypt::Encrypted<String>>,
     pub status: Option<ServerStatus>,
     #[default]
     pub skip_scripts: bool,

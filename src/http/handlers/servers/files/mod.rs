@@ -55,6 +55,9 @@ pub async fn index(access: ClientServer, Query(query): Query<ListFiles>) -> lara
 
 /// Writing a file needs `file.update` when it's there already, and `file.create` when it isn't.
 async fn authorize_write(access: &ClientServer, file: &str) -> laravel::Result<()> {
+    if !access.can(Permission::FileCreate) && !access.can(Permission::FileUpdate) {
+        return Err(laravel::abort(403));
+    }
     let path = normalize(file);
     let Some((directory, name)) = path.rsplit_once('/') else {
         return access.authorize(Permission::FileUpdate);

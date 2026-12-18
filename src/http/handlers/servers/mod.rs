@@ -12,14 +12,16 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::http::server_access::{ClientServer, ServerAccess};
-use crate::models::{AdminAccess, Egg, EggIcon, Server, ServerStatus, ServerTransfer, Subuser};
+use crate::models::{AdminAccess, Egg, EggIcon, EggKind, Server, ServerStatus, ServerTransfer, Subuser};
 use crate::openapi::Page;
 use crate::permissions::Permission;
+use crate::workloads::{Capability, DatabaseEngine};
 
 pub mod activity;
 pub mod allocations;
 pub mod backups;
 pub mod command;
+pub mod connection;
 pub mod databases;
 pub mod files;
 pub mod icon;
@@ -73,6 +75,9 @@ pub struct PrimaryAllocation {
 #[derive(Serialize, ToSchema)]
 #[schema(as = MyServer)]
 pub struct ServerResource {
+    pub kind: EggKind,
+    pub engine: Option<DatabaseEngine>,
+    pub capabilities: Vec<Capability>,
     #[schema(value_type = String, format = Uuid)]
     pub uuid: Uuid,
     /// The first eight characters of the UUID. Either one works in URLs.
@@ -92,7 +97,7 @@ pub struct ServerResource {
     pub allocation: PrimaryAllocation,
     pub limits: Limits,
     pub feature_limits: FeatureLimits,
-    /// The game icon an admin picked for the server's egg, shown when the server has no icon of its own.
+    /// The default icon for the server's egg, shown when the server has no icon of its own.
     pub egg_icon: Option<EggIcon>,
     /// The egg's features, like `eula` or `java_version`, which turn on helpers in the console.
     pub egg_features: Vec<String>,
@@ -105,6 +110,9 @@ impl ServerResource {
     fn new(access: &ServerAccess, server: &Server) -> Self {
         let node = &access.node;
         Self {
+            kind: server.egg.kind,
+            capabilities: server.capabilities(),
+            engine: server.egg.engine().map(|e| e.engine),
             uuid: server.uuid,
             short_id: server.short_id.clone(),
             name: server.name.clone(),
@@ -141,7 +149,7 @@ impl ServerResource {
                 allocations: server.allocation_limit,
                 backups: server.backup_limit,
             },
-            egg_icon: server.egg.icon,
+            egg_icon: server.egg.display_icon(),
             egg_features: server.egg.features.0.clone(),
             image: server.image.clone(),
             permissions: access.permissions(),

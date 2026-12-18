@@ -1,0 +1,33 @@
+{
+  "_comment": "Adapted from https://github.com/pterodactyl/application-eggs/blob/main/database/sql/postgres/egg-postgres17.json",
+  "meta": {
+    "version": "PTDL_v2",
+    "update_url": null
+  },
+  "exported_at": "2025-01-26T01:12:12+00:00",
+  "name": "Managed PostgreSQL 17",
+  "author": "parker@parkervcp.com",
+  "description": "One managed app login and database. Stop the server to rotate credentials. Requires the managed PostgreSQL panel integration.",
+  "features": [
+    "managed_postgres"
+  ],
+  "docker_images": {
+    "ghcr.io/pterodactyl/yolks:postgres_17": "ghcr.io/pterodactyl/yolks:postgres_17"
+  },
+  "file_denylist": [],
+  "startup": "exec bash /home/container/managed-postgres.sh",
+  "config": {
+    "files": "{}",
+    "startup": "{\r\n    \"done\": \"database system is ready to accept connections\"\r\n}",
+    "logs": "{}",
+    "stop": "^SIGINT"
+  },
+  "scripts": {
+    "installation": {
+      "script": "#!/bin/ash\nset -eu\ncat > /mnt/server/managed-postgres.sh <<'SCRIPT'\nset -eu\n: \"${P_DATABASE_PASSWORD:?Missing managed PostgreSQL credentials}\" \"${SERVER_PORT:?}\"\nexport PGDATA=/home/container/postgres_db\numask 077\n# Wings can supply a numeric UID with no passwd entry in the image.\nif ! id -un >/dev/null 2>&1; then\n    export NSS_WRAPPER_PASSWD=/tmp/pg-passwd NSS_WRAPPER_GROUP=/tmp/pg-group\n    echo \"container:x:$(id -u):$(id -g)::/home/container:/bin/bash\" > \"$NSS_WRAPPER_PASSWD\"\n    echo \"container:x:$(id -g):\" > \"$NSS_WRAPPER_GROUP\"\n    export LD_PRELOAD=/usr/lib/libnss_wrapper.so\nfi\nif [ ! -s \"$PGDATA/PG_VERSION\" ]; then\n    initdb -D \"$PGDATA\" -U postgres --auth-local=trust --auth-host=scram-sha-256\nfi\nprintf '%s\\n' 'local all postgres trust' 'host app app 0.0.0.0/0 scram-sha-256' 'host app app ::/0 scram-sha-256' > \"$PGDATA/pg_hba.conf\"\n# Bootstrap on a private Unix socket. Only the public process should signal readiness.\nexport PGHOST=\"$PGDATA\" PGUSER=postgres PGDATABASE=postgres\npg_ctl -w -l /tmp/bootstrap.log -o \"-k $PGHOST -h ''\" start || { cat /tmp/bootstrap.log >&2; exit 1; }\ntrap 'pg_ctl -m fast -w stop' EXIT\npsql -X -v ON_ERROR_STOP=1 <<'SQL'\nSELECT 'CREATE ROLE app LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname='app') \\gexec\nSELECT 'CREATE DATABASE app OWNER app' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname='app') \\gexec\n\\getenv secret P_DATABASE_PASSWORD\nALTER ROLE app PASSWORD :'secret';\nSQL\npg_ctl -m fast -w stop\ntrap - EXIT\nunset P_DATABASE_PASSWORD\nexec postgres -D \"$PGDATA\" -k \"$PGHOST\" -h '*' -p \"$SERVER_PORT\"\nSCRIPT\n",
+      "container": "postgres:17-alpine",
+      "entrypoint": "ash"
+    }
+  },
+  "variables": []
+}

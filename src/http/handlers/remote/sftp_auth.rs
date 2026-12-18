@@ -130,7 +130,11 @@ async fn find(node: &Node, id: &str) -> laravel::Result<Option<Server>> {
         Err(_) => Server::short_id.eq(id.to_lowercase()),
     };
 
-    Server::first_where(lookup & Server::node_id.eq(node.id)).await
+    Server::query()
+        .filter(lookup & Server::node_id.eq(node.id))
+        .with(Server::egg)
+        .first()
+        .await
 }
 
 async fn reject<T>(key: &str, count: bool) -> laravel::Result<T> {

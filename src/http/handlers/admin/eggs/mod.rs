@@ -60,10 +60,10 @@ impl From<Egg> for EggSummary {
             id: egg.id,
             uuid: egg.uuid,
             kind: egg.kind,
+            icon: egg.display_icon(),
             tags: egg.tags.iter().map(EggTag::from).collect(),
             name: egg.name,
             description: egg.description,
-            icon: egg.icon,
             author: egg.author,
             docker_images: egg.docker_images.0,
             updated_at: egg.updated_at,
@@ -189,13 +189,14 @@ pub async fn index(Query(filters): Query<EggFilters>) -> laravel::Result<Json<Pa
 #[validate(authenticated)]
 #[derive(ToSchema)]
 pub struct EggInput {
+    kind: Option<EggKind>,
     #[validate(required, max_length(191))]
     name: String,
     #[validate(required, max_length(191))]
     author: String,
     #[validate(max_length(10000))]
     description: Option<String>,
-    /// The built-in game icon for this egg's servers. Empty for none.
+    /// The built-in icon for this egg's servers. Empty for none.
     icon: Option<EggIcon>,
     /// The first image is the default.
     #[validate(bail, required, max_items(50))]
@@ -268,6 +269,7 @@ pub async fn store(Valid(input): Valid<EggInput>) -> laravel::Result<(StatusCode
 
     let egg = create!(Egg {
         uuid: laravel::str::uuid(),
+        kind: input.kind.unwrap_or(EggKind::Game),
         name: input.name.trim(),
         author: input.author.trim(),
         description: blank(input.description),
@@ -315,7 +317,9 @@ pub async fn show(egg: Egg) -> laravel::Result<Json<EggResource>> {
 pub async fn update(mut egg: Egg, Valid(input): Valid<EggInput>) -> laravel::Result<Json<EggResource>> {
     input.check()?;
 
+    let kind = input.kind.unwrap_or(egg.kind);
     update!(egg {
+        kind,
         name: input.name.trim(),
         author: input.author.trim(),
         description: blank(input.description),

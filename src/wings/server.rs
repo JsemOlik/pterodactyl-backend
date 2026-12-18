@@ -44,11 +44,18 @@ fn settings(server: &Server) -> Value {
     let egg = &server.egg;
     let allocation = &server.allocation;
 
+    // Keep credentials out of startup interpolation and the application API.
+    let mut env = environment(server);
+    if let Some(engine) = egg.engine()
+        && let Some(password) = &server.database_password
+    {
+        env.insert(engine.password_env.into(), Value::String(password.to_string()));
+    }
     json!({
         "uuid": server.uuid.to_string(),
         "meta": { "name": server.name, "description": server.description },
         "suspended": server.is_suspended(),
-        "environment": environment(server),
+        "environment": env,
         "invocation": server.startup,
         "skip_egg_scripts": server.skip_scripts,
         "build": {
