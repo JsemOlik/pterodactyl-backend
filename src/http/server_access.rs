@@ -9,16 +9,18 @@ use laravel::str::Uuid;
 use serde::Deserialize;
 
 use crate::activity::Activity;
-use crate::models::{Node, Server, ServerStatus, ServerTransfer, Subuser, User};
+use crate::models::{AdminAccess, Node, Server, ServerStatus, ServerTransfer, Subuser, User};
 use crate::permissions::{ADMIN_WEBSOCKET, ALL, Permission};
 
-/// A server the user may see, in any state, as its owner, a root admin, or a subuser. Most routes take
+/// A server the user may see, in any state, as its owner, an admin who may open every server, or a subuser. Most routes take
 /// [`ClientServer`], which also needs it to be usable.
 pub struct ServerAccess {
     pub server: Server,
     pub node: Node,
     pub user: User,
-    /// What a subuser was given. `None` for the owner and root admins, who may do everything.
+    /// Whether the user is an admin who may open every server: a root admin, or a role with that permission.
+    pub staff: bool,
+    /// What a subuser was given. `None` for the owner and staff, who may do everything.
     pub subuser_permissions: Option<Vec<Permission>>,
     /// Whether the server is moving to another node.
     pub transferring: bool,
@@ -86,9 +88,10 @@ impl std::ops::DerefMut for ClientServer {
 }
 
 impl ServerAccess {
-    /// The user's access to the server, or `None` when they're neither its owner, a root admin, nor a subuser.
+    /// The user's access to the server, or `None` when they're neither its owner, staff, nor a subuser.
     pub async fn resolve(server: Server, node: Node, user: User) -> laravel::Result<Option<Self>> {
-        let subuser_permissions = if server.owner_id == user.id || user.root_admin {
+        let staff = AdminAccess::of(&user).await?.access_servers();
+        let subuser_permissions = if server.owner_id == user.id || staff {
             None
         } else {
             let subuser = Subuser::first_where(Subuser::server_id.eq(server.id) & Subuser::user_id.eq(user.id)).await?;
@@ -104,6 +107,7 @@ impl ServerAccess {
             server,
             node,
             user,
+            staff,
             subuser_permissions,
             transferring,
         }))
@@ -132,14 +136,14 @@ impl ServerAccess {
         self.server.owner_id == self.user.id
     }
 
-    /// The permission keys the user has, as Wings reads them. Owners and root admins have every one, and root
-    /// admins also see admin-only websocket events.
+    /// The permission keys the user has, as Wings reads them. Owners and staff have every one, and staff
+    /// also see admin-only websocket events.
     pub fn permissions(&self) -> Vec<String> {
         if let Some(granted) = &self.subuser_permissions {
             return granted.iter().map(|permission| permission.key()).collect();
         }
         let mut permissions = vec![ALL.to_owned()];
-        if self.user.root_admin {
+        if self.staff {
             permissions.extend(ADMIN_WEBSOCKET.map(ToOwned::to_owned));
         }
         permissions
@@ -151,7 +155,7 @@ impl ServerAccess {
             .is_none_or(|granted| granted.contains(&permission))
     }
 
-    /// Owners and root admins, who may do everything, including giving any permission to a subuser.
+    /// Owners and staff, who may do everything, including giving any permission to a subuser.
     pub fn has_full_access(&self) -> bool {
         self.subuser_permissions.is_none()
     }

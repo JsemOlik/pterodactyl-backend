@@ -2,7 +2,8 @@ use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::{account, admin, auth, branding, meta, openapi, servers};
-use crate::http::middleware::{AuthenticateSessionOrKey, accept_json, root_admin, session_only};
+use crate::http::middleware::{AuthenticateSessionOrKey, accept_json, admin_area, session_only};
+use crate::models::Area;
 
 /// The API the SPA talks to. It lives in the `web` group so it gets the session and CSRF protection. Most of it also
 /// takes an account API key (`Authorization: Bearer ptlc_…`).
@@ -143,108 +144,130 @@ pub fn routes(route: &mut Router) {
                     .middleware(Throttle::per(5, 10.minutes()).bucket("file-pull"));
             });
 
-            route.prefix("/admin").middleware(root_admin).group(|route| {
-                route.get("/users", admin::users::index);
-                route.post("/users", admin::users::store);
-                route.get("/users/{user}", admin::users::show);
-                route.put("/users/{user}", admin::users::update);
-                route.delete("/users/{user}", admin::users::destroy);
-                route.delete("/users/{user}/two-factor", admin::users::two_factor::destroy);
+            route.prefix("/admin").group(|route| {
+                route.middleware(admin_area(Area::Users)).group(|route| {
+                    route.get("/users", admin::users::index);
+                    route.post("/users", admin::users::store);
+                    route.get("/users/{user}", admin::users::show);
+                    route.put("/users/{user}", admin::users::update);
+                    route.delete("/users/{user}", admin::users::destroy);
+                    route.delete("/users/{user}/two-factor", admin::users::two_factor::destroy);
+                });
 
-                route.get("/settings", admin::settings::show);
-                route.put("/settings/general", admin::settings::general::update);
-                route.put("/settings/mail", admin::settings::mail::update);
-                route.post("/settings/logo", admin::settings::logo::store);
-                route.delete("/settings/logo", admin::settings::logo::destroy);
-                route
-                    .post("/settings/mail/test", admin::settings::test_email::store)
-                    .middleware(Throttle::per(5, 1.minutes()).bucket("test-email"));
+                route.middleware(admin_area(Area::Settings)).group(|route| {
+                    route.get("/settings", admin::settings::show);
+                    route.put("/settings/general", admin::settings::general::update);
+                    route.put("/settings/mail", admin::settings::mail::update);
+                    route.post("/settings/logo", admin::settings::logo::store);
+                    route.delete("/settings/logo", admin::settings::logo::destroy);
+                    route
+                        .post("/settings/mail/test", admin::settings::test_email::store)
+                        .middleware(Throttle::per(5, 1.minutes()).bucket("test-email"));
+                });
 
-                route.get("/application-keys", admin::application_keys::index);
-                route.post("/application-keys", admin::application_keys::store);
-                route.delete("/application-keys/{identifier}", admin::application_keys::destroy);
+                route.middleware(admin_area(Area::Root)).group(|route| {
+                    route.get("/roles", admin::roles::index);
+                    route.post("/roles", admin::roles::store);
+                    route.get("/roles/{admin_role}", admin::roles::show);
+                    route.put("/roles/{admin_role}", admin::roles::update);
+                    route.delete("/roles/{admin_role}", admin::roles::destroy);
 
-                route.get("/locations", admin::locations::index);
-                route.post("/locations", admin::locations::store);
-                route.get("/locations/{location}", admin::locations::show);
-                route.put("/locations/{location}", admin::locations::update);
-                route.delete("/locations/{location}", admin::locations::destroy);
+                    route.get("/application-keys", admin::application_keys::index);
+                    route.post("/application-keys", admin::application_keys::store);
+                    route.delete("/application-keys/{identifier}", admin::application_keys::destroy);
+                });
 
-                route.get("/nodes", admin::nodes::index);
-                route.post("/nodes", admin::nodes::store);
-                route.get("/nodes/{node}", admin::nodes::show);
-                route.put("/nodes/{node}", admin::nodes::update);
-                route.delete("/nodes/{node}", admin::nodes::destroy);
-                route.get(
-                    "/nodes/{node}/system-information",
-                    admin::nodes::system_information::show,
-                );
+                route.middleware(admin_area(Area::Locations)).group(|route| {
+                    route.get("/locations", admin::locations::index);
+                    route.post("/locations", admin::locations::store);
+                    route.get("/locations/{location}", admin::locations::show);
+                    route.put("/locations/{location}", admin::locations::update);
+                    route.delete("/locations/{location}", admin::locations::destroy);
+                });
 
-                route.get("/nodes/{node}/allocations", admin::nodes::allocations::index);
-                route.post("/nodes/{node}/allocations", admin::nodes::allocations::store);
-                route.delete("/nodes/{node}/allocations", admin::nodes::allocations::batch::destroy);
-                route.get("/nodes/{node}/allocations/ips", admin::nodes::allocations::ips::index);
-                route.put(
-                    "/nodes/{node}/allocations/{allocation}",
-                    admin::nodes::allocations::update,
-                );
-                route.delete(
-                    "/nodes/{node}/allocations/{allocation}",
-                    admin::nodes::allocations::destroy,
-                );
+                route.middleware(admin_area(Area::Nodes)).group(|route| {
+                    route.get("/nodes", admin::nodes::index);
+                    route.post("/nodes", admin::nodes::store);
+                    route.get("/nodes/{node}", admin::nodes::show);
+                    route.put("/nodes/{node}", admin::nodes::update);
+                    route.delete("/nodes/{node}", admin::nodes::destroy);
+                    route.get(
+                        "/nodes/{node}/system-information",
+                        admin::nodes::system_information::show,
+                    );
+                    route.get("/nodes/{node}/allocations", admin::nodes::allocations::index);
+                    route.post("/nodes/{node}/allocations", admin::nodes::allocations::store);
+                    route.delete("/nodes/{node}/allocations", admin::nodes::allocations::batch::destroy);
+                    route.get("/nodes/{node}/allocations/ips", admin::nodes::allocations::ips::index);
+                    route.put(
+                        "/nodes/{node}/allocations/{allocation}",
+                        admin::nodes::allocations::update,
+                    );
+                    route.delete(
+                        "/nodes/{node}/allocations/{allocation}",
+                        admin::nodes::allocations::destroy,
+                    );
+                    // Both hand out or replace the node's secret token.
+                    route.middleware(session_only).group(|route| {
+                        route.post("/nodes/{node}/deploy-key", admin::nodes::deploy_key::store);
+                        route.get("/nodes/{node}/configuration", admin::nodes::configuration::show);
+                        route.put("/nodes/{node}/token", admin::nodes::token::update);
+                    });
+                });
 
-                route.get("/tags", admin::tags::index);
-                route.post("/tags", admin::tags::store);
-                route.put("/tags/{tag}", admin::tags::update);
-                route.delete("/tags/{tag}", admin::tags::destroy);
+                route.middleware(admin_area(Area::Eggs)).group(|route| {
+                    route.get("/tags", admin::tags::index);
+                    route.post("/tags", admin::tags::store);
+                    route.put("/tags/{tag}", admin::tags::update);
+                    route.delete("/tags/{tag}", admin::tags::destroy);
+                    route.get("/eggs", admin::eggs::index);
+                    route.post("/eggs", admin::eggs::store);
+                    route.post("/eggs/import", admin::eggs::import::store);
+                    route.get("/eggs/catalog", admin::eggs::catalog::index);
+                    route.post("/eggs/catalog/refresh", admin::eggs::catalog::refresh);
+                    route.post("/eggs/catalog/import", admin::eggs::catalog::import);
+                    route.get("/eggs/{egg}", admin::eggs::show);
+                    route.put("/eggs/{egg}", admin::eggs::update);
+                    route.delete("/eggs/{egg}", admin::eggs::destroy);
+                    route.put("/eggs/{egg}/import", admin::eggs::import::update);
+                    route.get("/eggs/{egg}/export", admin::eggs::export::show);
+                    route.post("/eggs/{egg}/variables", admin::eggs::variables::store);
+                    route.put("/eggs/{egg}/variables/order", admin::eggs::variable_order::update);
+                    route.put("/eggs/{egg}/variables/{egg_variable}", admin::eggs::variables::update);
+                    route.delete("/eggs/{egg}/variables/{egg_variable}", admin::eggs::variables::destroy);
+                });
 
-                route.get("/eggs", admin::eggs::index);
-                route.post("/eggs", admin::eggs::store);
-                route.post("/eggs/import", admin::eggs::import::store);
-                route.get("/eggs/catalog", admin::eggs::catalog::index);
-                route.post("/eggs/catalog/refresh", admin::eggs::catalog::refresh);
-                route.post("/eggs/catalog/import", admin::eggs::catalog::import);
-                route.get("/eggs/{egg}", admin::eggs::show);
-                route.put("/eggs/{egg}", admin::eggs::update);
-                route.delete("/eggs/{egg}", admin::eggs::destroy);
-                route.put("/eggs/{egg}/import", admin::eggs::import::update);
-                route.get("/eggs/{egg}/export", admin::eggs::export::show);
-                route.post("/eggs/{egg}/variables", admin::eggs::variables::store);
-                route.put("/eggs/{egg}/variables/order", admin::eggs::variable_order::update);
-                route.put("/eggs/{egg}/variables/{egg_variable}", admin::eggs::variables::update);
-                route.delete("/eggs/{egg}/variables/{egg_variable}", admin::eggs::variables::destroy);
+                route.middleware(admin_area(Area::Servers)).group(|route| {
+                    route.get("/servers", admin::servers::index);
+                    route.post("/servers", admin::servers::store);
+                    route.get("/servers/{server}", admin::servers::show);
+                    route.patch("/servers/{server}", admin::servers::update);
+                    route.delete("/servers/{server}", admin::servers::destroy);
+                    route.put("/servers/{server}/build", admin::servers::build::update);
+                    route.put("/servers/{server}/startup", admin::servers::startup::update);
+                    route.put("/servers/{server}/suspension", admin::servers::suspension::store);
+                    route.delete("/servers/{server}/suspension", admin::servers::suspension::destroy);
+                    route.post("/servers/{server}/reinstall", admin::servers::reinstall::store);
+                    route.post("/servers/{server}/transfer", admin::servers::transfer::store);
+                    route.delete("/servers/{server}/transfer", admin::servers::transfer::destroy);
+                });
 
-                route.get("/servers", admin::servers::index);
-                route.post("/servers", admin::servers::store);
-                route.get("/servers/{server}", admin::servers::show);
-                route.patch("/servers/{server}", admin::servers::update);
-                route.delete("/servers/{server}", admin::servers::destroy);
-                route.put("/servers/{server}/build", admin::servers::build::update);
-                route.put("/servers/{server}/startup", admin::servers::startup::update);
-                route.put("/servers/{server}/suspension", admin::servers::suspension::store);
-                route.delete("/servers/{server}/suspension", admin::servers::suspension::destroy);
-                route.post("/servers/{server}/reinstall", admin::servers::reinstall::store);
-                route.post("/servers/{server}/transfer", admin::servers::transfer::store);
-                route.delete("/servers/{server}/transfer", admin::servers::transfer::destroy);
+                route.middleware(admin_area(Area::DatabaseHosts)).group(|route| {
+                    route.get("/database-hosts", admin::database_hosts::index);
+                    route.post("/database-hosts", admin::database_hosts::store);
+                    route.get("/database-hosts/{database_host}", admin::database_hosts::show);
+                    route.put("/database-hosts/{database_host}", admin::database_hosts::update);
+                    route.delete("/database-hosts/{database_host}", admin::database_hosts::destroy);
+                });
 
-                route.get("/database-hosts", admin::database_hosts::index);
-                route.post("/database-hosts", admin::database_hosts::store);
-                route.get("/database-hosts/{database_host}", admin::database_hosts::show);
-                route.put("/database-hosts/{database_host}", admin::database_hosts::update);
-                route.delete("/database-hosts/{database_host}", admin::database_hosts::destroy);
-                route.get("/mounts", admin::mounts::index);
-                route.post("/mounts", admin::mounts::store);
-                route.get("/mounts/{mount}", admin::mounts::show);
-                route.put("/mounts/{mount}", admin::mounts::update);
-                route.delete("/mounts/{mount}", admin::mounts::destroy);
-                route.put("/mounts/{mount}/eggs", admin::mounts::eggs::update);
-                route.put("/mounts/{mount}/nodes", admin::mounts::nodes::update);
-
-                // Both hand out or replace the node's secret token.
-                route.middleware(session_only).group(|route| {
-                    route.post("/nodes/{node}/deploy-key", admin::nodes::deploy_key::store);
-                    route.get("/nodes/{node}/configuration", admin::nodes::configuration::show);
-                    route.put("/nodes/{node}/token", admin::nodes::token::update);
+                route.middleware(admin_area(Area::Mounts)).group(|route| {
+                    route.get("/mounts", admin::mounts::index);
+                    route.post("/mounts", admin::mounts::store);
+                    route.get("/mounts/{mount}", admin::mounts::show);
+                    route.put("/mounts/{mount}", admin::mounts::update);
+                    route.delete("/mounts/{mount}", admin::mounts::destroy);
+                    route.put("/mounts/{mount}/eggs", admin::mounts::eggs::update);
+                    route.put("/mounts/{mount}/nodes", admin::mounts::nodes::update);
                 });
             });
         });

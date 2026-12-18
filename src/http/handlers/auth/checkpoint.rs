@@ -78,5 +78,5 @@ pub async fn store(auth: Auth<User>, checkpoint: ValidRequest<Checkpoint>) -> la
         .log()
         .await?;
 
-    Ok(Json(LoginResult::complete(&user)))
+    Ok(Json(LoginResult::complete(&user).await?))
 }

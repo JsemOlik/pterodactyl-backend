@@ -72,7 +72,7 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
         .log()
         .await?;
 
-    Ok(Json(LoginResult::complete(&user)))
+    Ok(Json(LoginResult::complete(&user).await?))
 }
 
 /// Sign out of the current session.

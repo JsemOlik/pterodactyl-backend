@@ -13,7 +13,7 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use crate::activity::Activity;
-use crate::models::{Server, Subuser, User};
+use crate::models::{AdminAccess, AdminRole, Server, Subuser, User};
 use crate::openapi::Page;
 
 /// A user, as admins see them in lists and pickers.
@@ -26,14 +26,30 @@ pub struct UserSummary {
     pub email: String,
     pub name: String,
     pub root_admin: bool,
+    /// Admin roles, for staff who aren't root admins.
+    pub roles: Vec<UserRole>,
     pub two_factor_enabled: bool,
     #[schema(value_type = String, format = DateTime)]
     pub created_at: Timestamp,
 }
 
+#[derive(Serialize, ToSchema)]
+pub struct UserRole {
+    pub id: u64,
+    pub name: String,
+}
+
 impl From<User> for UserSummary {
     fn from(user: User) -> Self {
         Self {
+            roles: user
+                .admin_roles
+                .iter()
+                .map(|role| UserRole {
+                    id: role.id,
+                    name: role.name.clone(),
+                })
+                .collect(),
             two_factor_enabled: user.has_two_factor(),
             id: user.id,
             uuid: user.uuid,
@@ -77,6 +93,7 @@ pub async fn index(Query(filters): Query<UserFilters>) -> laravel::Result<Json<P
         .when_some(search, |query, search| {
             query.filter(User::username.contains(search) | User::email.contains(search) | User::name.contains(search))
         })
+        .with(User::admin_roles)
         .order_by(User::username)
         .paginate(filters.per_page)
         .await?
@@ -101,7 +118,11 @@ pub struct UserResource {
 }
 
 async fn find(id: u64) -> laravel::Result<UserResource> {
-    let user = User::find_or_fail(id).await?;
+    let user = User::query()
+        .filter(User::id.eq(id))
+        .with(User::admin_roles)
+        .first_or_fail()
+        .await?;
     let servers_count = Server::query().filter(Server::owner_id.eq(id)).count().await?;
     let subuser_count = Subuser::query().filter(Subuser::user_id.eq(id)).count().await?;
 
@@ -137,8 +158,13 @@ pub struct StoreUser {
     #[validate(password)]
     #[schema(value_type = Option<String>, format = Password)]
     password: Option<Password>,
+    /// Root admins only.
     #[serde(default)]
     root_admin: bool,
+    /// Admin roles to give the user. Root admins only.
+    #[serde(default)]
+    #[validate(bail, max_items(50), each(exists(AdminRole::id)))]
+    role_ids: Vec<u64>,
     #[validate(max_length(191), unique(User::external_id))]
     external_id: Option<String>,
 }
@@ -156,6 +182,9 @@ pub async fn store(
     passwords: Passwords<User>,
     input: ValidRequest<StoreUser>,
 ) -> laravel::Result<(StatusCode, Json<UserResource>)> {
+    if !admin.root_admin && (input.root_admin || !input.role_ids.is_empty()) {
+        return Err(only_root_admins());
+    }
     let password = input
         .password
         .clone()
@@ -172,6 +201,7 @@ pub async fn store(
         language: "en",
     })
     .await?;
+    user.admin_roles().sync(&input.role_ids).await?;
 
     Activity::event("admin:user.create", input.request())
         .actor(&admin)
@@ -219,12 +249,17 @@ pub struct UpdateUser {
     #[validate(password)]
     #[schema(value_type = Option<String>, format = Password)]
     password: Option<Password>,
+    /// Root admins only.
     root_admin: bool,
+    /// The user's admin roles, replacing theirs. Leave out to keep them. Root admins only.
+    #[validate(bail, max_items(50), each(exists(AdminRole::id)))]
+    role_ids: Option<Vec<u64>>,
     #[validate(max_length(191), unique(User::external_id, ignore = route("user")))]
     external_id: Option<String>,
 }
 
-/// Change a user's details. Admins can't take away their own admin access or set their own password here.
+/// Change a user's details. Admins can't take away their own admin access or set their own password here. Only root
+/// admins change other admins, or who is one.
 #[utoipa::path(
     put,
     path = "/api/v1/admin/users/{user}", operation_id = "updateUser",
@@ -238,6 +273,12 @@ pub async fn update(
     mut user: User,
     input: ValidRequest<UpdateUser>,
 ) -> laravel::Result<Json<UserResource>> {
+    if !admin.root_admin {
+        let grants = input.root_admin || input.role_ids.as_ref().is_some_and(|ids| !ids.is_empty());
+        if grants || AdminAccess::of(&user).await?.any() {
+            return Err(only_root_admins());
+        }
+    }
     let yourself = user.id == admin.id;
     let admin_changed = input.root_admin != user.root_admin;
     if yourself && !input.root_admin {
@@ -248,6 +289,7 @@ pub async fn update(
     }
 
     let external_id = input.external_id.as_deref().map(str::trim).filter(|id| !id.is_empty());
+    let mut roles_changed = false;
     let mut changes = user
         .update()
         .username(&input.username)
@@ -259,6 +301,11 @@ pub async fn update(
         changes = changes.password(password);
     }
     changes.await?;
+    if let Some(role_ids) = &input.role_ids {
+        let before: Vec<u64> = user.admin_roles().query().pluck(AdminRole::id).await?;
+        user.admin_roles().sync(role_ids).await?;
+        roles_changed = before.len() != role_ids.len() || !role_ids.iter().all(|id| before.contains(id));
+    }
 
     let mut activity = Activity::event("admin:user.update", input.request())
         .actor(&admin)
@@ -268,6 +315,9 @@ pub async fn update(
     }
     if input.password.is_some() {
         activity = activity.property("password_changed", true);
+    }
+    if roles_changed {
+        activity = activity.property("roles", input.role_ids.clone().unwrap_or_default());
     }
     activity.log().await?;
 
@@ -294,6 +344,9 @@ pub async fn destroy(
     if user.id == admin.id {
         return Err(laravel::abort_with(409, "You can't delete your own account."));
     }
+    if !admin.root_admin && AdminAccess::of(&user).await?.any() {
+        return Err(only_root_admins());
+    }
     let servers = Server::query().filter(Server::owner_id.eq(user.id)).count().await?;
     if servers > 0 {
         return Err(laravel::abort_with(
@@ -314,4 +367,11 @@ pub async fn destroy(
         .await?;
 
     Ok(NoContent)
+}
+
+pub(crate) fn only_root_admins() -> laravel::Error {
+    laravel::abort_with(
+        403,
+        "Only root admins can give admin access, or change or delete other admins.",
+    )
 }

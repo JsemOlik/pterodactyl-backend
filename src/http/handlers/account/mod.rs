@@ -5,7 +5,7 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use crate::models::User;
+use crate::models::{AdminAccess, AdminPermissions, User};
 
 pub mod activity;
 pub mod api_keys;
@@ -23,23 +23,29 @@ pub struct AccountResource {
     pub name: String,
     pub language: String,
     pub root_admin: bool,
+    /// What the user may do in the admin area, from their roles. Everything for root admins; none for users without
+    /// admin access.
+    pub admin: Option<AdminPermissions>,
     pub two_factor_enabled: bool,
     #[schema(value_type = String, format = DateTime)]
     pub created_at: Timestamp,
 }
 
-impl From<&User> for AccountResource {
-    fn from(user: &User) -> Self {
-        Self {
+impl AccountResource {
+    pub async fn new(user: &User) -> laravel::Result<Self> {
+        let access = AdminAccess::of(user).await?;
+
+        Ok(Self {
             uuid: user.uuid,
             username: user.username.clone(),
             email: user.email.clone(),
             name: user.name.clone(),
             language: user.language.clone(),
             root_admin: user.root_admin,
+            admin: access.any().then_some(access.permissions),
             two_factor_enabled: user.has_two_factor(),
             created_at: user.created_at,
-        }
+        })
     }
 }
 
@@ -49,6 +55,6 @@ impl From<&User> for AccountResource {
     tag = "account",
     responses((status = 200, body = AccountResource), (status = 401, description = "Not signed in"))
 )]
-pub async fn show(Authenticated(user): Authenticated<User>) -> Json<AccountResource> {
-    Json(AccountResource::from(&user))
+pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<Json<AccountResource>> {
+    Ok(Json(AccountResource::new(&user).await?))
 }
