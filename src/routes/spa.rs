@@ -40,6 +40,9 @@ pub fn routes(route: &mut Router) {
             route.get("/servers", servers::index);
             route.get("/servers/{server}", servers::show);
             route.patch("/servers/{server}", servers::update);
+            route.post("/servers/{server}/icon", servers::icon::store);
+            route.delete("/servers/{server}/icon", servers::icon::destroy);
+            route.get("/servers/{server}/icon/{file}", servers::icon::show);
             route.get("/servers/{server}/websocket", servers::websocket::show);
             route.get("/servers/{server}/resources", servers::resources::show);
             route.get("/servers/{server}/activity", servers::activity::index);

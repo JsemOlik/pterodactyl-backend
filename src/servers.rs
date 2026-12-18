@@ -239,6 +239,9 @@ pub async fn set_suspended(mut server: Server, suspended: bool) -> laravel::Resu
     .await
 }
 
+/// Where server icons are kept on the default storage disk.
+pub const ICON_DIRECTORY: &str = "server-icons";
+
 /// Deletes the server, its files on the node and its databases. With `force`, it's deleted even when Wings or a
 /// database host can't be reached, and what they hold is left there.
 pub async fn delete(server: Server, force: bool) -> laravel::Result<()> {
@@ -275,6 +278,9 @@ pub async fn delete(server: Server, force: bool) -> laravel::Result<()> {
     }
 
     Server::query().filter(Server::id.eq(server.id)).delete().await?;
+    if let Some(icon) = &server.icon {
+        laravel::storage::delete(&format!("{ICON_DIRECTORY}/{icon}")).await?;
+    }
 
     Ok(())
 }

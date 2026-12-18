@@ -1,8 +1,12 @@
-use app::models::{Allocation, Egg, EggVariable, Node, Server, ServerStatus, ServerVariable, User};
+use app::models::{Allocation, Egg, EggVariable, Node, Server, ServerStatus, ServerVariable, Subuser, User};
+use app::permissions::Permission;
 use jsonwebtoken::{DecodingKey, Validation, decode};
+use laravel::db::Json;
 use laravel::http::Method;
 use laravel::http::client;
+use laravel::http::client::Attachment;
 use laravel::model::create;
+use laravel::storage;
 use laravel::testing::prelude::*;
 
 struct Setup {
@@ -503,6 +507,111 @@ async fn servers_are_renamed_and_reinstalled(app: Application) -> laravel::Resul
             .url()
             .ends_with(&format!("/api/servers/{}/reinstall", setup.server.uuid))
     });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn servers_get_an_icon_that_is_served_replaced_and_removed(app: Application) -> laravel::Result<()> {
+    let disk = storage::fake("local")?;
+    let setup = setup().await?;
+
+    let saved = app
+        .post(url(&setup.server, "/icon"))
+        .acting_as(&setup.owner)
+        .attach("icon", Attachment::fake_image("icon.png", 64, 64))
+        .await
+        .assert_ok()
+        .json();
+    let icon = saved["icon"].as_str().unwrap().to_owned();
+    let file = Server::find_or_fail(setup.server.id).await?.icon.unwrap();
+    assert_eq!(icon, url(&setup.server, &format!("/icon/{file}")));
+    disk.assert_exists(&format!("server-icons/{file}")).await;
+
+    app.get(&icon)
+        .acting_as(&setup.owner)
+        .await
+        .assert_ok()
+        .assert_header("content-type", "image/png")
+        .assert_header("cache-control", "private, max-age=31536000, immutable");
+    app.get("/api/v1/servers")
+        .acting_as(&setup.owner)
+        .await
+        .assert_json_path("data.0.icon", json!(icon));
+
+    // Only people who can see the server can load it.
+    let stranger = User::factory().create().await?;
+    app.get(&icon).acting_as(&stranger).await.assert_not_found();
+
+    // A new icon replaces the file, and the old URL stops working.
+    app.post(url(&setup.server, "/icon"))
+        .acting_as(&setup.owner)
+        .attach("icon", Attachment::fake_image("other.png", 32, 32))
+        .await
+        .assert_ok();
+    disk.assert_missing(&format!("server-icons/{file}")).await;
+    app.get(&icon).acting_as(&setup.owner).await.assert_not_found();
+    let replacement = Server::find_or_fail(setup.server.id).await?.icon.unwrap();
+    assert_ne!(replacement, file);
+
+    app.delete(url(&setup.server, "/icon"))
+        .acting_as(&setup.owner)
+        .await
+        .assert_ok()
+        .assert_json_path("icon", json!(null));
+    disk.assert_missing(&format!("server-icons/{replacement}")).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn icons_must_be_images_and_need_the_rename_permission(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let setup = setup().await?;
+
+    app.post(url(&setup.server, "/icon"))
+        .acting_as(&setup.owner)
+        .attach(
+            "icon",
+            Attachment::from_data("<svg xmlns=\"http://www.w3.org/2000/svg\"/>", "icon.svg"),
+        )
+        .await
+        .assert_unprocessable();
+
+    let helper = User::factory().create().await?;
+    create!(Subuser {
+        user_id: helper.id,
+        server_id: setup.server.id,
+        permissions: Json(vec![Permission::WebsocketConnect]),
+    })
+    .await?;
+    app.post(url(&setup.server, "/icon"))
+        .acting_as(&helper)
+        .attach("icon", Attachment::fake_image("icon.png", 64, 64))
+        .await
+        .assert_forbidden();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn deleting_a_server_deletes_its_icon(app: Application) -> laravel::Result<()> {
+    let disk = storage::fake("local")?;
+    let setup = setup().await?;
+    let _http = client::fake().with("*/api/servers/*", 204);
+    app.post(url(&setup.server, "/icon"))
+        .acting_as(&setup.owner)
+        .attach("icon", Attachment::fake_image("icon.png", 64, 64))
+        .await
+        .assert_ok();
+
+    let server = Server::find_or_fail(setup.server.id).await?;
+    let file = server.icon.clone().unwrap();
+    disk.assert_exists(&format!("server-icons/{file}")).await;
+
+    app::servers::delete(server, false).await?;
+
+    disk.assert_missing(&format!("server-icons/{file}")).await;
 
     Ok(())
 }
