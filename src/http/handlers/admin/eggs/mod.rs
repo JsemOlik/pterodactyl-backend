@@ -9,7 +9,7 @@ use laravel::validation::invalid;
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use crate::models::{DockerImage, Egg, EggKind, EggVariable, Server, Tag};
+use crate::models::{DockerImage, Egg, EggIcon, EggKind, EggVariable, Server, Tag};
 use crate::openapi::Page;
 
 pub mod catalog;
@@ -46,6 +46,7 @@ pub struct EggSummary {
     pub kind: EggKind,
     pub name: String,
     pub description: Option<String>,
+    pub icon: Option<EggIcon>,
     pub author: String,
     pub tags: Vec<EggTag>,
     pub docker_images: Vec<DockerImage>,
@@ -62,6 +63,7 @@ impl From<Egg> for EggSummary {
             tags: egg.tags.iter().map(EggTag::from).collect(),
             name: egg.name,
             description: egg.description,
+            icon: egg.icon,
             author: egg.author,
             docker_images: egg.docker_images.0,
             updated_at: egg.updated_at,
@@ -108,6 +110,7 @@ pub struct EggResource {
     pub kind: EggKind,
     pub name: String,
     pub description: Option<String>,
+    pub icon: Option<EggIcon>,
     pub author: String,
     pub tags: Vec<EggTag>,
     pub docker_images: Vec<DockerImage>,
@@ -192,6 +195,8 @@ pub struct EggInput {
     author: String,
     #[validate(max_length(10000))]
     description: Option<String>,
+    /// The built-in game icon for this egg's servers. Empty for none.
+    icon: Option<EggIcon>,
     /// The first image is the default.
     #[validate(bail, required, max_items(50))]
     docker_images: Vec<DockerImage>,
@@ -266,6 +271,7 @@ pub async fn store(Valid(input): Valid<EggInput>) -> laravel::Result<(StatusCode
         name: input.name.trim(),
         author: input.author.trim(),
         description: blank(input.description),
+        icon: input.icon,
         docker_images: JsonColumn(input.docker_images),
         startup: input.startup,
         features: JsonColumn(input.features),
@@ -313,6 +319,7 @@ pub async fn update(mut egg: Egg, Valid(input): Valid<EggInput>) -> laravel::Res
         name: input.name.trim(),
         author: input.author.trim(),
         description: blank(input.description),
+        icon: input.icon,
         docker_images: JsonColumn(input.docker_images),
         startup: input.startup,
         features: JsonColumn(input.features),
@@ -379,6 +386,7 @@ pub async fn find(id: u64) -> laravel::Result<EggResource> {
         tags: egg.tags.iter().map(EggTag::from).collect(),
         name: egg.name,
         description: egg.description,
+        icon: egg.icon,
         author: egg.author,
         docker_images: egg.docker_images.0,
         features: egg.features.0,

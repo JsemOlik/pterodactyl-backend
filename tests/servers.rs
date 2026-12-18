@@ -1,11 +1,11 @@
-use app::models::{Allocation, Egg, EggVariable, Node, Server, ServerStatus, ServerVariable, Subuser, User};
+use app::models::{Allocation, Egg, EggIcon, EggVariable, Node, Server, ServerStatus, ServerVariable, Subuser, User};
 use app::permissions::Permission;
 use jsonwebtoken::{DecodingKey, Validation, decode};
 use laravel::db::Json;
 use laravel::http::Method;
 use laravel::http::client;
 use laravel::http::client::Attachment;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::storage;
 use laravel::testing::prelude::*;
 
@@ -163,7 +163,7 @@ async fn servers_are_found_by_uuid_or_short_id(app: Application) -> laravel::Res
         .await
         .assert_ok()
         .assert_json_path("uuid", json!(setup.server.uuid))
-        .assert_json_path("egg", json!(Egg::find_or_fail(setup.server.egg_id).await?.name));
+        .assert_json_path("egg_icon", json!(null));
     app.get("/api/v1/servers/nonsense")
         .acting_as(&setup.owner)
         .await
@@ -447,6 +447,25 @@ async fn editable_variables_are_changed_by_the_egg_rules(app: Application) -> la
         .json(json!({ "key": "SECRET", "value": "mine" }))
         .await
         .assert_invalid_messages(&[("key", "This variable can't be changed.")]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn servers_show_their_eggs_icon(app: Application) -> laravel::Result<()> {
+    let setup = setup().await?;
+    let mut egg = Egg::find_or_fail(setup.server.egg_id).await?;
+    update!(egg {
+        icon: Some(EggIcon::Minecraft)
+    })
+    .await?;
+
+    app.get(url(&setup.server, ""))
+        .acting_as(&setup.owner)
+        .await
+        .assert_ok()
+        .assert_json_path("egg_icon", json!("minecraft"))
+        .assert_json_path("icon", json!(null));
 
     Ok(())
 }
