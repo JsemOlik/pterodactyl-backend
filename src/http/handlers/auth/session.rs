@@ -8,7 +8,7 @@ use utoipa::ToSchema;
 
 use super::{LoginResult, PendingLogin};
 use crate::activity::Activity;
-use crate::models::User;
+use crate::models::{Passkey, User};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -62,7 +62,8 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
 
     if user.has_two_factor() {
         PendingLogin::start(login.request(), &user, login.remember)?;
-        return Ok(Json(LoginResult::two_factor_required()));
+        let passkey_available = Passkey::query().filter(Passkey::user_id.eq(user.id)).exists().await?;
+        return Ok(Json(LoginResult::two_factor_required(passkey_available)));
     }
 
     auth.login(&user).remember(login.remember).await?;

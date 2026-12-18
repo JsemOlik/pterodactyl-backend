@@ -15,6 +15,8 @@ pub fn routes(route: &mut Router) {
 
         route.post("/auth/login", auth::session::store);
         route.post("/auth/login/checkpoint", auth::checkpoint::store);
+        route.post("/auth/login/passkey/options", auth::passkey::options::store);
+        route.post("/auth/login/passkey", auth::passkey::store);
         route.post("/auth/password/forgot", auth::password::store);
         route.post("/auth/password/reset", auth::password::update);
 
@@ -30,6 +32,10 @@ pub fn routes(route: &mut Router) {
                 route.post("/account/two-factor", account::two_factor::store);
                 route.put("/account/two-factor", account::two_factor::update);
                 route.delete("/account/two-factor", account::two_factor::destroy);
+                route.get("/account/passkeys", account::passkeys::index);
+                route.post("/account/passkeys/options", account::passkeys::options::store);
+                route.post("/account/passkeys", account::passkeys::store);
+                route.delete("/account/passkeys/{id}", account::passkeys::destroy);
                 route.post("/account/ssh-keys", account::ssh_keys::store);
                 route.delete("/account/ssh-keys/{id}", account::ssh_keys::destroy);
                 route.get("/account/api-keys", account::api_keys::index);
