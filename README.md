@@ -25,6 +25,10 @@ The SPA's dev server proxies `/api` to this server, so the browser sees one orig
 
 The OpenAPI document for `/api/v1` is served at `/api/v1/openapi.json` and can be written to a file with `laravel p:openapi --output openapi.json`.
 
+## Behind a proxy
+
+Behind Caddy, nginx or Cloudflare, set `TRUSTED_PROXIES` to the proxies' addresses or networks, separated by commas. Behind several, like Cloudflare in front of Caddy, list them all. Their `X-Forwarded-For` and `X-Forwarded-Proto` headers are only believed when one of them sends them. Without it, every request seems to come from the proxy, so sign-in throttling, the activity log and API key IP limits all see the proxy's address. The panel refuses to start if an entry isn't an IP address or network.
+
 ## Moving from Pterodactyl Panel
 
 `laravel p:import` copies a Pterodactyl Panel 1.11 or 2.x database (MySQL or MariaDB) into a freshly migrated panel. It asks for the old database's URL and the old panel's `APP_KEY`, which decrypts the node tokens, two-factor secrets, API keys, database passwords and SMTP password. The panel's name and SMTP settings come along too. Rows keep their ids and servers their UUIDs, so Wings connects as before once this panel takes the old one's URL. Nothing is changed on the old database, and a failed import copies nothing.

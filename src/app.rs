@@ -4,6 +4,7 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::session::StartSession;
 use laravel::{Application, model};
 
+use crate::config::proxies::Proxies;
 use crate::http::fractal;
 use crate::http::middleware::{StartSessionUnlessBearer, VerifyCsrfUnlessBearer};
 use crate::models::User;
@@ -31,7 +32,12 @@ pub fn configure() -> ApplicationBuilder {
         .with_errors(|errors, _| {
             errors.respond(fractal::errors::respond);
         })
-        .with_middleware(|middleware, _| {
+        .with_middleware(|middleware, config| {
+            let proxies = config.section::<Proxies>();
+            if let Err(error) = middleware.try_trust_proxies(proxies.list()) {
+                panic!("TRUSTED_PROXIES has an entry that isn't an IP address or network: {error}");
+            }
+
             // API-key requests skip the session and CSRF. Re-added in the same order, after `EncryptCookies`.
             middleware.remove::<StartSession>();
             middleware.remove::<PreventRequestForgery>();
