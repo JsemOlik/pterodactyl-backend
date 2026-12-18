@@ -18,11 +18,11 @@ pub struct LoginResult {
 }
 
 impl LoginResult {
-    pub fn complete(user: &User) -> Self {
-        Self {
+    pub async fn complete(user: &User) -> laravel::Result<Self> {
+        Ok(Self {
             two_factor_required: false,
-            account: Some(AccountResource::from(user)),
-        }
+            account: Some(AccountResource::new(user).await?),
+        })
     }
 
     pub const fn two_factor_required() -> Self {

@@ -24,12 +24,11 @@ pub struct WebsocketCredentials {
     responses((status = 200, body = WebsocketCredentials), (status = 403), (status = 404), (status = 409))
 )]
 pub async fn show(access: ServerAccess) -> laravel::Result<Json<WebsocketCredentials>> {
-    // Root admins may watch an install or restore, but nobody gets into a suspended server or one on a node in
+    // Staff may watch an install or restore, but nobody gets into a suspended server or one on a node in
     // maintenance.
     if let Some(conflict) = access.conflict() {
-        let watching = access.user.root_admin
-            && !access.node.maintenance_mode
-            && access.server.status != Some(ServerStatus::Suspended);
+        let watching =
+            access.staff && !access.node.maintenance_mode && access.server.status != Some(ServerStatus::Suspended);
         if !watching {
             return Err(laravel::abort_with(409, conflict));
         }

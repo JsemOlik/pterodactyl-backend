@@ -5,7 +5,7 @@ use laravel::prelude::*;
 use laravel::session::StartSession;
 
 use crate::http::guards::ApiKeys;
-use crate::models::User;
+use crate::models::{Access, AdminAccess, Area, User};
 
 /// SPA API routes live in the `web` group, which renders errors as HTML unless the client asks for JSON.
 #[middleware]
@@ -72,12 +72,20 @@ pub async fn session_only(request: Request, next: Next) -> laravel::Result<Respo
     Ok(next.run(request).await)
 }
 
-/// Only root administrators get past this. Runs after authentication.
+/// Lets through admins whose roles cover the area: reading it for `GET`, managing it for anything else. Root admins
+/// get through everywhere, and they're the only ones let into [`Area::Root`]. Runs after authentication.
 #[middleware]
-pub async fn root_admin(request: Request, next: Next) -> laravel::Result<Response> {
-    let user: Option<User> = request.user().await?;
-    if !user.is_some_and(|user| user.root_admin) {
+pub async fn admin_area(request: Request, next: Next, area: Area) -> laravel::Result<Response> {
+    let Some(user): Option<User> = request.user().await? else {
         return Err(laravel::abort_with(403, "This action needs an administrator."));
+    };
+    let needs = if matches!(request.method().as_str(), "GET" | "HEAD") {
+        Access::Read
+    } else {
+        Access::Write
+    };
+    if !AdminAccess::of(&user).await?.can(area, needs) {
+        return Err(laravel::abort_with(403, "Your admin roles don't allow this."));
     }
 
     Ok(next.run(request).await)

@@ -4,7 +4,7 @@ use laravel::model::update;
 use laravel::prelude::*;
 
 use crate::activity::Activity;
-use crate::models::{RecoveryCode, User};
+use crate::models::{AdminAccess, RecoveryCode, User};
 
 /// Turn off a user's two-factor authentication, for when they've lost their device and recovery codes.
 #[utoipa::path(
@@ -19,6 +19,9 @@ pub async fn destroy(
     mut user: User,
     request: Request,
 ) -> laravel::Result<NoContent> {
+    if !admin.root_admin && AdminAccess::of(&user).await?.any() {
+        return Err(super::only_root_admins());
+    }
     update!(user {
         totp_secret: None,
         totp_enabled_at: None,

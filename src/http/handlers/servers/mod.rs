@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::http::server_access::{ClientServer, ServerAccess};
-use crate::models::{Egg, Server, ServerStatus, ServerTransfer, Subuser};
+use crate::models::{AdminAccess, Egg, Server, ServerStatus, ServerTransfer, Subuser};
 use crate::openapi::Page;
 use crate::permissions::Permission;
 
@@ -144,7 +144,7 @@ pub enum ServerScope {
     /// The user's own servers.
     #[default]
     Mine,
-    /// Every server on the panel. Root admins only; others get their own.
+    /// Every server on the panel, for admins who may open every server. Others get their own.
     All,
 }
 
@@ -180,7 +180,8 @@ pub async fn index(
         .as_deref()
         .map(str::trim)
         .filter(|search| !search.is_empty());
-    let everything = filters.scope == ServerScope::All && user.root_admin;
+    let staff = AdminAccess::of(&user).await?.access_servers();
+    let everything = filters.scope == ServerScope::All && staff;
     // What the user was given on servers they don't own.
     let shared: HashMap<u64, Vec<Permission>> = Subuser::query()
         .filter(Subuser::user_id.eq(user.id))
@@ -215,10 +216,11 @@ pub async fn index(
         .paginate(filters.per_page)
         .await?
         .map(|server| {
-            let full_access = server.owner_id == user.id || user.root_admin;
+            let full_access = server.owner_id == user.id || staff;
             let access = ServerAccess {
                 node: crate::models::Node::clone(&server.node),
                 user: user.clone(),
+                staff,
                 subuser_permissions: (!full_access).then(|| shared.get(&server.id).cloned().unwrap_or_default()),
                 transferring: transferring.contains(&server.id),
                 server,

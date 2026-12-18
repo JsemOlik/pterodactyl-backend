@@ -1,4 +1,5 @@
 mod activity_log;
+mod admin_role;
 mod allocation;
 mod api_key;
 mod backup;
@@ -21,6 +22,7 @@ mod tag;
 mod user;
 
 pub use activity_log::{ActivityLog, ActivityLogSubject};
+pub use admin_role::{AdminAccess, AdminPermissions, AdminRole, Area};
 pub use allocation::{Allocation, AllocationFactory, ExpandError, MAX_ALLOCATIONS};
 pub use api_key::{Access, ApiKey, KeyKind, NewToken, Resource, Scopes, hash as hash_api_key_secret, parse_range};
 pub use backup::{Backup, BackupDisk, BackupFactory};

@@ -2,9 +2,11 @@ use laravel::auth::{Authenticatable, RememberToken};
 use laravel::crypt::Encrypted;
 use laravel::hash::PasswordHash;
 use laravel::mail::Address;
-use laravel::model::{Faker, IntoCreate, create, factory, model};
+use laravel::model::{BelongsToMany, Faker, IntoCreate, create, factory, model};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
+
+use crate::models::AdminRole;
 
 #[model]
 #[derive(Authenticatable)]
@@ -31,6 +33,10 @@ pub struct User {
     pub totp_last_step: Option<i64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+
+    /// Admin roles, for staff who aren't root admins.
+    #[belongs_to_many]
+    pub admin_roles: BelongsToMany<AdminRole>,
 }
 
 impl User {

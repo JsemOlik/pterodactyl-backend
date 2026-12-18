@@ -46,5 +46,5 @@ pub async fn update(
             .await?;
     }
 
-    Ok(Json(AccountResource::from(&user)))
+    Ok(Json(AccountResource::new(&user).await?))
 }
