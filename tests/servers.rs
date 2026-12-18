@@ -162,7 +162,8 @@ async fn servers_are_found_by_uuid_or_short_id(app: Application) -> laravel::Res
         .acting_as(&setup.owner)
         .await
         .assert_ok()
-        .assert_json_path("uuid", json!(setup.server.uuid));
+        .assert_json_path("uuid", json!(setup.server.uuid))
+        .assert_json_path("egg", json!(Egg::find_or_fail(setup.server.egg_id).await?.name));
     app.get("/api/v1/servers/nonsense")
         .acting_as(&setup.owner)
         .await

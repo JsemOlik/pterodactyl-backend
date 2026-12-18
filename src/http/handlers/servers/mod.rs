@@ -91,6 +91,8 @@ pub struct ServerResource {
     pub allocation: PrimaryAllocation,
     pub limits: Limits,
     pub feature_limits: FeatureLimits,
+    /// The egg's name, like `Paper` or `Rust`. The panel picks a game icon from it when the server has none.
+    pub egg: String,
     /// The egg's features, like `eula` or `java_version`, which turn on helpers in the console.
     pub egg_features: Vec<String>,
     pub image: String,
@@ -138,6 +140,7 @@ impl ServerResource {
                 allocations: server.allocation_limit,
                 backups: server.backup_limit,
             },
+            egg: server.egg.name.clone(),
             egg_features: server.egg.features.0.clone(),
             image: server.image.clone(),
             permissions: access.permissions(),
