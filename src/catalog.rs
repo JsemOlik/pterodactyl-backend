@@ -1,4 +1,4 @@
-//! The public egg catalog at eggs.pterodactyl.io.
+//! Bundled templates and the public egg catalog at eggs.pterodactyl.io.
 //!
 //! The catalog's index lists every egg in Pterodactyl's egg repositories, with a link to its file on GitHub. The
 //! index is cached for an hour; egg files are downloaded when one is imported.
@@ -7,6 +7,18 @@ use laravel::cache;
 use laravel::http::client::{self, reqwest};
 use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
+
+/// Stable IDs only. Never resolve a client-supplied path on disk.
+pub const MANAGED: &[(&str, &str)] = &[("managed:postgres-17", include_str!("../eggs/managed-postgres-17.json"))];
+
+pub fn parse_managed(json: &str) -> laravel::Result<crate::ptdl::EggFile> {
+    let value = serde_json::from_str(json).map_err(|_| laravel::abort(500))?;
+    let file = crate::ptdl::parse(value).map_err(|_| laravel::abort(500))?;
+    if crate::workloads::managed_engine(&file.features).is_none() {
+        return Err(laravel::abort(500));
+    }
+    Ok(file)
+}
 
 pub const INDEX_URL: &str = "https://eggs.pterodactyl.io/api/eggs.json";
 

@@ -76,6 +76,7 @@ use crate::http::handlers;
         handlers::admin::eggs::import::store,
         handlers::admin::eggs::import::update,
         handlers::admin::eggs::catalog::index,
+        handlers::admin::eggs::catalog::managed,
         handlers::admin::eggs::catalog::refresh,
         handlers::admin::eggs::catalog::import,
         handlers::admin::eggs::export::show,

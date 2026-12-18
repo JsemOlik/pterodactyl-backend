@@ -1,4 +1,4 @@
-//! Browsing and importing eggs from the public catalog at eggs.pterodactyl.io.
+//! Browsing and importing bundled and community eggs.
 
 use laravel::http::NoContent;
 use laravel::prelude::*;
@@ -8,6 +8,7 @@ use utoipa::ToSchema;
 use super::import::create_egg;
 use super::{EggResource, find};
 use crate::catalog;
+use crate::models::EggIcon;
 use crate::ptdl;
 
 /// An egg in the catalog.
@@ -18,10 +19,12 @@ pub struct CatalogEgg {
     pub name: String,
     /// Empty when the catalog has none.
     pub description: String,
-    /// `games`, `applications` or `generic`, or empty.
+    /// `managed`, `games`, `applications` or `generic`, or empty.
     pub category: String,
     /// The egg's page on eggs.pterodactyl.io.
-    pub source_url: String,
+    pub source_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<EggIcon>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -40,8 +43,10 @@ pub async fn index() -> laravel::Result<Json<Catalog>> {
     let data = catalog::entries()
         .await?
         .into_iter()
+        .filter(|entry| !entry.id.starts_with("managed:") && entry.category != "managed")
         .map(|entry| CatalogEgg {
-            source_url: entry.source_url(),
+            source_url: Some(entry.source_url()),
+            icon: None,
             id: entry.id,
             name: entry.name,
             description: entry.description,
@@ -49,6 +54,27 @@ pub async fn index() -> laravel::Result<Json<Catalog>> {
         })
         .collect();
 
+    Ok(Json(Catalog { data }))
+}
+
+/// Managed eggs ship with the panel and remain available offline.
+#[utoipa::path(
+    get, path = "/api/v1/admin/eggs/catalog/managed", operation_id = "listManagedEggs",
+    tag = "admin", responses((status = 200, body = Catalog))
+)]
+pub async fn managed() -> laravel::Result<Json<Catalog>> {
+    let mut data = Vec::new();
+    for &(id, json) in catalog::MANAGED {
+        let file = catalog::parse_managed(json)?;
+        data.push(CatalogEgg {
+            id: id.into(),
+            name: file.name,
+            description: file.description.unwrap_or_default(),
+            category: "managed".into(),
+            source_url: None,
+            icon: crate::workloads::managed_engine(&file.features).map(|engine| engine.icon),
+        });
+    }
     Ok(Json(Catalog { data }))
 }
 
@@ -74,7 +100,7 @@ pub struct ImportCatalogEgg {
     catalog_id: String,
 }
 
-/// Download an egg from the catalog and create it.
+/// Create a bundled egg locally or download an official community egg.
 #[utoipa::path(
     post,
     path = "/api/v1/admin/eggs/catalog/import", operation_id = "importCatalogEgg",
@@ -87,20 +113,31 @@ pub struct ImportCatalogEgg {
     )
 )]
 pub async fn import(Valid(input): Valid<ImportCatalogEgg>) -> laravel::Result<(StatusCode, Json<EggResource>)> {
-    let Some(entry) = catalog::find(&input.catalog_id).await? else {
+    let file = if input.catalog_id.starts_with("managed:") {
+        let (_, json) = catalog::MANAGED
+            .iter()
+            .find(|(id, _)| *id == input.catalog_id)
+            .ok_or_else(|| laravel::abort(404))?;
+        catalog::parse_managed(json)?
+    } else {
+        community_egg(&input.catalog_id).await?
+    };
+    let id = create_egg(&file).await?;
+    Ok((StatusCode::CREATED, Json(find(id).await?)))
+}
+
+async fn community_egg(id: &str) -> laravel::Result<ptdl::EggFile> {
+    let Some(entry) = catalog::find(id).await? else {
         return Err(laravel::abort_with(
             404,
             "This egg is no longer in the Pterodactyl catalog. Refresh the catalog and try again.",
         ));
     };
 
-    let file = ptdl::parse(catalog::download(&entry).await?).map_err(|message| {
+    ptdl::parse(catalog::download(&entry).await?).map_err(|message| {
         laravel::abort_with(
             502,
             format!("The catalog's file for {} can't be imported. {message}", entry.name),
         )
-    })?;
-    let id = create_egg(&file).await?;
-
-    Ok((StatusCode::CREATED, Json(find(id).await?)))
+    })
 }

@@ -184,3 +184,36 @@ async fn only_admins_use_the_catalog(app: Application) -> laravel::Result<()> {
 
     Ok(())
 }
+
+#[laravel::test]
+async fn managed_eggs_are_listed_and_imported_offline(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let http = client::fake();
+    app.get("/api/v1/admin/eggs/catalog/managed")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_json_path("data.0.id", json!("managed:postgres-17"))
+        .assert_json_path("data.0.category", json!("managed"))
+        .assert_json_path("data.0.icon", json!("postgresql"))
+        .assert_json_path("data.0.source_url", json!(null));
+    app.post("/api/v1/admin/eggs/catalog/import")
+        .acting_as(&admin)
+        .json(json!({"catalog_id":"managed:postgres-17"}))
+        .await
+        .assert_created()
+        .assert_json_path("kind", json!("database"))
+        .assert_json_path("features.0", json!("managed_postgres"))
+        .assert_json_path("name", json!("Managed PostgreSQL 17"));
+    app.post("/api/v1/admin/eggs/catalog/import")
+        .acting_as(&admin)
+        .json(json!({"catalog_id":"managed:unknown"}))
+        .await
+        .assert_not_found();
+    app.get("/api/v1/admin/eggs/catalog/managed")
+        .acting_as(&User::factory().create().await?)
+        .await
+        .assert_forbidden();
+    http.assert_nothing_sent();
+    Ok(())
+}

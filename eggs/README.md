@@ -1,7 +1,7 @@
 # Managed PostgreSQL 17
 
-Run the panel migration before deploying the matching frontend. Import
-`managed-postgres-17.json` through Admin → Eggs, then create a new server
+Run the panel migration before deploying the matching frontend. Open
+Admin → Eggs → Browse catalog and import Managed PostgreSQL 17. Create a new server
 with a dedicated allocation and installation scripts enabled. Wings needs
 `postgres:17-alpine` for installation and
 `ghcr.io/pterodactyl/yolks:postgres_17` at runtime. No Wings changes are required.
@@ -24,7 +24,8 @@ Stop PostgreSQL before taking a filesystem backup for a consistent snapshot.
 
 For another engine that provisions one login at startup, add a
 `DatabaseEngine` variant and an entry in `src/workloads.rs`. Use a unique
-feature in the egg JSON, consume the declared password environment variable
+feature in the egg JSON. Register the file under a stable `managed:` ID in
+`src/catalog.rs`. Consume the declared password environment variable
 at boot and apply the login before announcing readiness. Check that the old
 password fails after a restart and that data persists. The logo alone never
 enables credential injection.
