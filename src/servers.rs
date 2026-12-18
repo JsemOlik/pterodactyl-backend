@@ -39,8 +39,8 @@ pub struct NewServer {
 pub async fn create(new: NewServer) -> laravel::Result<Server> {
     let password = crate::models::Egg::find_or_fail(new.egg_id)
         .await?
-        .managed_postgres()
-        .then(|| laravel::str::random(32));
+        .engine()
+        .map(|_| laravel::str::random(32));
     let (uuid, short_id) = Server::new_identity();
     let server = db::transaction(async |_| {
         let server = create!(Server {

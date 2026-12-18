@@ -43,7 +43,12 @@ pub async fn show(access: ServerAccess) -> laravel::Result<Json<WebsocketCredent
         "{scheme}://{}:{}/api/servers/{}/ws",
         access.node.fqdn, access.node.daemon_listen, access.server.uuid
     );
-    let token = jwt::websocket(&access.node, &access.user, access.server.uuid, access.permissions())?;
+    let token = jwt::websocket(
+        &access.node,
+        &access.user,
+        access.server.uuid,
+        access.websocket_permissions(),
+    )?;
 
     Ok(Json(WebsocketCredentials { token, socket }))
 }

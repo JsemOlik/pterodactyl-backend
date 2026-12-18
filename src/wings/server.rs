@@ -46,10 +46,10 @@ fn settings(server: &Server) -> Value {
 
     // Keep credentials out of startup interpolation and the application API.
     let mut env = environment(server);
-    if egg.managed_postgres()
+    if let Some(engine) = egg.engine()
         && let Some(password) = &server.database_password
     {
-        env.insert("P_DATABASE_PASSWORD".into(), Value::String(password.to_string()));
+        env.insert(engine.password_env.into(), Value::String(password.to_string()));
     }
     json!({
         "uuid": server.uuid.to_string(),

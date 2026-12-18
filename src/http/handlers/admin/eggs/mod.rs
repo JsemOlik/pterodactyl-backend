@@ -60,10 +60,10 @@ impl From<Egg> for EggSummary {
             id: egg.id,
             uuid: egg.uuid,
             kind: egg.kind,
+            icon: egg.display_icon(),
             tags: egg.tags.iter().map(EggTag::from).collect(),
             name: egg.name,
             description: egg.description,
-            icon: egg.icon,
             author: egg.author,
             docker_images: egg.docker_images.0,
             updated_at: egg.updated_at,
@@ -196,7 +196,7 @@ pub struct EggInput {
     author: String,
     #[validate(max_length(10000))]
     description: Option<String>,
-    /// The built-in game icon for this egg's servers. Empty for none.
+    /// The built-in icon for this egg's servers. Empty for none.
     icon: Option<EggIcon>,
     /// The first image is the default.
     #[validate(bail, required, max_items(50))]

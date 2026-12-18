@@ -29,7 +29,7 @@ pub use api_key::{Access, ApiKey, KeyKind, NewToken, Resource, Scopes, hash as h
 pub use backup::{Backup, BackupDisk, BackupFactory};
 pub use database::{Database, DatabaseFactory, DatabaseHost, DatabaseHostFactory};
 pub use deploy_key::DeployKey;
-pub use egg::{DockerImage, Egg, EggFactory, EggIcon, EggKind, POSTGRES_FEATURE};
+pub use egg::{DockerImage, Egg, EggFactory, EggIcon, EggKind};
 pub use egg_variable::{EggVariable, EggVariableFactory, RESERVED_VARIABLES};
 pub use location::{Location, LocationFactory};
 pub use mount::{Mount, MountFactory, normalize_path};

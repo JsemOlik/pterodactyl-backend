@@ -715,7 +715,20 @@ async fn managed_login_is_private_and_applies_on_boot(app: Application) -> larav
         .await
         .assert_ok()
         .assert_json_path("kind", json!("database"))
-        .assert_json_path("capabilities", json!(["console", "files", "sftp", "connection_info"]));
+        .assert_json_path("engine", json!("postgresql"))
+        .assert_json_path("egg_icon", json!("postgresql"))
+        .assert_json_path(
+            "capabilities",
+            json!([
+                "users",
+                "backups",
+                "schedules",
+                "network",
+                "activity",
+                "settings",
+                "connection_info"
+            ]),
+        );
     app.get(url(&server, "/players"))
         .acting_as(&owner)
         .await
@@ -768,5 +781,41 @@ async fn a_running_server_keeps_its_password(app: Application) -> laravel::Resul
         .await
         .assert_ok()
         .assert_json_path("password", json!("initial"));
+    Ok(())
+}
+
+#[laravel::test]
+async fn database_limits_apply_even_to_the_owner_and_wings(app: Application) -> laravel::Result<()> {
+    let Setup { owner, server, node } = setup().await?;
+    let mut egg = Egg::find_or_fail(server.egg_id).await?;
+    update!(egg {
+        kind: app::models::EggKind::Database,
+        icon: Some(EggIcon::Redis)
+    })
+    .await?;
+    app.get(url(&server, ""))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_json_path("engine", json!(null))
+        .assert_json_path("egg_icon", json!("redis"));
+    app.get(url(&server, "/connection"))
+        .acting_as(&owner)
+        .await
+        .assert_not_found();
+    for path in ["/files/list?directory=/", "/startup", "/databases"] {
+        app.get(url(&server, path)).acting_as(&owner).await.assert_forbidden();
+    }
+    app.post(url(&server, "/command"))
+        .acting_as(&owner)
+        .json(json!({"command":"test"}))
+        .await
+        .assert_forbidden();
+    let ws = app.get(url(&server, "/websocket")).acting_as(&owner).await;
+    ws.assert_ok();
+    let permissions = claims(ws.json()["token"].as_str().unwrap(), &node).permissions;
+    assert!(permissions.iter().any(|key| key == "websocket.connect"));
+    assert!(permissions.iter().any(|key| key == "control.start"));
+    assert!(!permissions.iter().any(|key| key == "*" || key == "control.console"));
     Ok(())
 }

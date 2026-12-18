@@ -285,3 +285,17 @@ async fn wings_reports_activity_for_its_servers(app: Application) -> laravel::Re
 
     Ok(())
 }
+
+#[laravel::test]
+async fn databases_reject_sftp_even_for_the_owner(app: Application) -> laravel::Result<()> {
+    use app::models::{Egg, EggKind};
+    use laravel::model::update;
+    let setup = setup().await?;
+    let mut egg = Egg::find_or_fail(setup.server.egg_id).await?;
+    update!(egg {
+        kind: EggKind::Database
+    })
+    .await?;
+    sftp(&app,&setup.node,json!({"type":"password","username":format!("first.last.{}",setup.server.short_id),"password":"password","ip":"203.0.113.9"})).await.assert_forbidden();
+    Ok(())
+}

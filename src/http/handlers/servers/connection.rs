@@ -4,8 +4,9 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use crate::http::server_access::ClientServer;
-use crate::models::{Allocation, Egg};
+use crate::models::Allocation;
 use crate::wings;
+use crate::workloads::ManagedDatabase;
 
 #[derive(Serialize, ToSchema)]
 pub struct Connection {
@@ -20,14 +21,16 @@ pub struct Password {
     password: String,
 }
 
-async fn authorize(access: &ClientServer) -> laravel::Result<()> {
+fn authorize(access: &ClientServer) -> laravel::Result<&ManagedDatabase> {
     if !access.has_full_access() {
         return Err(laravel::abort(403));
     }
-    if access.server.database_password.is_none() || !Egg::find_or_fail(access.server.egg_id).await?.managed_postgres() {
-        return Err(laravel::abort(404));
-    }
-    Ok(())
+    access
+        .server
+        .egg
+        .engine()
+        .filter(|_| access.server.database_password.is_some())
+        .ok_or_else(|| laravel::abort(404))
 }
 
 #[utoipa::path(
@@ -37,7 +40,7 @@ async fn authorize(access: &ClientServer) -> laravel::Result<()> {
     responses((status = 200, body = Connection), (status = 403), (status = 404), (status = 409))
 )]
 pub async fn show(access: ClientServer) -> laravel::Result<Json<Connection>> {
-    authorize(&access).await?;
+    let engine = authorize(&access)?;
     let allocation = Allocation::find_or_fail(access.server.allocation_id).await?;
     let host = allocation
         .ip_alias
@@ -52,8 +55,8 @@ pub async fn show(access: ClientServer) -> laravel::Result<Json<Connection>> {
     Ok(Json(Connection {
         host,
         port: allocation.port,
-        database: "app".into(),
-        username: "app".into(),
+        database: engine.database.into(),
+        username: engine.username.into(),
     }))
 }
 
@@ -70,7 +73,7 @@ fn secret(password: String) -> Response {
     responses((status = 200, body = Password), (status = 403), (status = 404), (status = 409))
 )]
 pub async fn reveal(access: ClientServer) -> laravel::Result<Response> {
-    authorize(&access).await?;
+    authorize(&access)?;
     Ok(secret(
         access
             .server
@@ -89,7 +92,7 @@ pub async fn reveal(access: ClientServer) -> laravel::Result<Response> {
     responses((status = 200, body = Password), (status = 403), (status = 404), (status = 409), (status = 502))
 )]
 pub async fn update(mut access: ClientServer) -> laravel::Result<Response> {
-    authorize(&access).await?;
+    authorize(&access)?;
     let details = wings::server_details(&access.node, &access.server)
         .await
         .map_err(|_| laravel::abort(502))?;

@@ -121,6 +121,15 @@ pub async fn run_due() -> laravel::Result<()> {
 
 /// Does one task, and reports whether the run should go on.
 pub async fn perform(task: &Task, server: &Server, node: &Node, config: &Config) -> laravel::Result<()> {
+    // The egg may have changed since this task was scheduled.
+    if let Some(cap) = task.action.permission(&task.payload).and_then(|p| p.capability())
+        && !crate::models::Egg::find_or_fail(server.egg_id)
+            .await?
+            .capabilities()
+            .contains(&cap)
+    {
+        return Err(laravel::abort(403));
+    }
     match task.action {
         TaskAction::Command => wings::send_command(node, server, &task.payload)
             .await

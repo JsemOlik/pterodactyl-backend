@@ -16,7 +16,7 @@ pub enum EggKind {
     Database,
 }
 
-/// One of the game icons the panel ships, shown for an egg's servers that have no icon of their own.
+/// One of the icons the panel ships, shown for an egg's servers that have no icon of their own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum EggIcon {
@@ -29,6 +29,9 @@ pub enum EggIcon {
     Tf2,
     Teamspeak,
     Mumble,
+    Postgresql,
+    Mariadb,
+    Redis,
 }
 
 /// A Docker image a server may run, with the label shown in the image picker.
@@ -79,18 +82,6 @@ pub struct Egg {
     pub tags: BelongsToMany<Tag>,
     #[belongs_to_many]
     pub mounts: BelongsToMany<Mount>,
-}
-
-pub const POSTGRES_FEATURE: &str = "managed_postgres";
-
-impl Egg {
-    pub fn managed_postgres(&self) -> bool {
-        self.kind == EggKind::Database && self.features.iter().any(|f| f == POSTGRES_FEATURE)
-    }
-
-    pub fn reports_players(&self) -> bool {
-        self.kind == EggKind::Game && self.features.iter().any(|f| f == "eula")
-    }
 }
 
 #[factory(Egg)]

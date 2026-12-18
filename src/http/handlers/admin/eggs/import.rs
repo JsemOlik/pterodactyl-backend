@@ -37,7 +37,7 @@ pub(super) async fn create_egg(file: &EggFile) -> laravel::Result<u64> {
     db::transaction(async |_| {
         let egg = create!(Egg {
             uuid: laravel::str::uuid(),
-            kind: if file.features.iter().any(|f| f == crate::models::POSTGRES_FEATURE) {
+            kind: if crate::workloads::managed_engine(&file.features).is_some() {
                 crate::models::EggKind::Database
             } else {
                 crate::models::EggKind::Game
@@ -82,7 +82,13 @@ pub async fn update(egg: Egg, Json(body): Json<serde_json::Value>) -> laravel::R
 
     db::transaction(async |_| {
         let mut egg = egg.clone();
+        let kind = if crate::workloads::managed_engine(&file.features).is_some() {
+            crate::models::EggKind::Database
+        } else {
+            egg.kind
+        };
         update!(egg {
+            kind,
             name: &file.name,
             author: &file.author,
             description: file.description.clone(),

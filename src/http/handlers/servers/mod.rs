@@ -15,6 +15,7 @@ use crate::http::server_access::{ClientServer, ServerAccess};
 use crate::models::{AdminAccess, Egg, EggIcon, EggKind, Server, ServerStatus, ServerTransfer, Subuser};
 use crate::openapi::Page;
 use crate::permissions::Permission;
+use crate::workloads::{Capability, DatabaseEngine};
 
 pub mod activity;
 pub mod allocations;
@@ -70,34 +71,12 @@ pub struct PrimaryAllocation {
     pub port: i32,
 }
 
-#[derive(Serialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum Capability {
-    Console,
-    Files,
-    Sftp,
-    Players,
-    ConnectionInfo,
-}
-
-fn capabilities(server: &Server) -> Vec<Capability> {
-    use Capability::*;
-    let egg = &server.egg;
-    let mut result = vec![Console, Files, Sftp];
-    if egg.reports_players() {
-        result.push(Players);
-    }
-    if egg.managed_postgres() && server.database_password.is_some() {
-        result.push(ConnectionInfo);
-    }
-    result
-}
-
 /// A server, as its owner (or a root admin) sees it.
 #[derive(Serialize, ToSchema)]
 #[schema(as = MyServer)]
 pub struct ServerResource {
     pub kind: EggKind,
+    pub engine: Option<DatabaseEngine>,
     pub capabilities: Vec<Capability>,
     #[schema(value_type = String, format = Uuid)]
     pub uuid: Uuid,
@@ -118,7 +97,7 @@ pub struct ServerResource {
     pub allocation: PrimaryAllocation,
     pub limits: Limits,
     pub feature_limits: FeatureLimits,
-    /// The game icon an admin picked for the server's egg, shown when the server has no icon of its own.
+    /// The default icon for the server's egg, shown when the server has no icon of its own.
     pub egg_icon: Option<EggIcon>,
     /// The egg's features, like `eula` or `java_version`, which turn on helpers in the console.
     pub egg_features: Vec<String>,
@@ -132,7 +111,8 @@ impl ServerResource {
         let node = &access.node;
         Self {
             kind: server.egg.kind,
-            capabilities: capabilities(server),
+            capabilities: server.capabilities(),
+            engine: server.egg.engine().map(|e| e.engine),
             uuid: server.uuid,
             short_id: server.short_id.clone(),
             name: server.name.clone(),
@@ -169,7 +149,7 @@ impl ServerResource {
                 allocations: server.allocation_limit,
                 backups: server.backup_limit,
             },
-            egg_icon: server.egg.icon,
+            egg_icon: server.egg.display_icon(),
             egg_features: server.egg.features.0.clone(),
             image: server.image.clone(),
             permissions: access.permissions(),
