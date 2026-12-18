@@ -22,6 +22,7 @@ pub mod backups;
 pub mod command;
 pub mod databases;
 pub mod files;
+pub mod icon;
 pub mod image;
 pub mod power;
 pub mod reinstall;
@@ -77,6 +78,8 @@ pub struct ServerResource {
     pub short_id: String,
     pub name: String,
     pub description: String,
+    /// Where to load the server's icon from, if it has one. The URL changes whenever the icon does.
+    pub icon: Option<String>,
     /// Empty when the server is installed and usable.
     pub status: Option<ServerStatus>,
     pub is_owner: bool,
@@ -103,6 +106,10 @@ impl ServerResource {
             short_id: server.short_id.clone(),
             name: server.name.clone(),
             description: server.description.clone(),
+            icon: server
+                .icon
+                .as_ref()
+                .map(|icon| format!("/api/v1/servers/{}/icon/{icon}", server.uuid)),
             status: server.status,
             is_owner: access.is_owner(),
             node: node.name.clone(),

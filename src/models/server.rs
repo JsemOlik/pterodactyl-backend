@@ -32,6 +32,8 @@ pub struct Server {
     pub name: String,
     #[default]
     pub description: String,
+    /// The icon's file name under [`ICON_DIRECTORY`](crate::servers::ICON_DIRECTORY), like `<sha256 prefix>.png`.
+    pub icon: Option<String>,
     pub status: Option<ServerStatus>,
     #[default]
     pub skip_scripts: bool,
