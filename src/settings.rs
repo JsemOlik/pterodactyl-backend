@@ -7,17 +7,31 @@ use laravel::model::create;
 use laravel::prelude::*;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 
 use crate::models::Setting;
 use crate::smtp::SmtpConfig;
 
 const CACHE_KEY: &str = "panel-settings";
 
+/// A look for the panel. `System` follows the device's light or dark setting.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Theme {
+    Light,
+    Dark,
+    Classic,
+    #[default]
+    System,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct General {
     /// Shown in the browser tab, emails and authenticator apps. `APP_NAME` when unset.
     pub name: Option<String>,
+    /// The theme for browsers where nobody picked one. Users can still choose their own.
+    pub default_theme: Option<Theme>,
 }
 
 /// How the `smtp` mailer reaches its server, and who emails are from.
@@ -99,6 +113,10 @@ impl Settings {
         }
 
         laravel::config().mail.logo.clone()
+    }
+
+    pub fn default_theme(&self) -> Theme {
+        self.general.default_theme.unwrap_or_default()
     }
 
     pub fn name(&self) -> String {

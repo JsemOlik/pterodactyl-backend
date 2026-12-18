@@ -9,6 +9,7 @@ pub mod http;
 pub mod import;
 pub mod jobs;
 pub mod mail;
+pub mod minecraft;
 pub mod models;
 pub mod openapi;
 pub mod passkeys;

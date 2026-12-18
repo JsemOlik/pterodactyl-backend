@@ -91,6 +91,7 @@ use crate::http::handlers;
         handlers::servers::icon::show,
         handlers::servers::websocket::show,
         handlers::servers::resources::show,
+        handlers::servers::players::show,
         handlers::servers::power::store,
         handlers::servers::command::store,
         handlers::servers::startup::index,
