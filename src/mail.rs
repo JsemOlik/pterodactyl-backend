@@ -1,9 +1,11 @@
 //! Emails the panel sends.
 
-use laravel::auth::ResetPasswordEmail;
+use laravel::auth::{Passwords, ResetPasswordEmail};
 use laravel::mail::{self as framework, Address, Mailable, Message, Recipients};
 use laravel::view::{data, view};
 
+use crate::config::frontend::frontend_url;
+use crate::models::User;
 use crate::settings::Settings;
 
 /// The panel's current name and email logo. Mail views render outside the request, so these, which may differ from
@@ -117,4 +119,40 @@ impl PanelMail for TestEmail {
             data! { name => self.name, app_name, mail_logo },
         )))
     }
+}
+
+/// Tells someone their account was made: with a link to choose a password, or to sign in with the one they were given.
+pub async fn welcome(passwords: &Passwords<User>, user: &User, choose_password: bool) -> laravel::Result<()> {
+    let username = user.username.clone();
+    if !choose_password {
+        let url = frontend_url("/auth/login", &[])?;
+        return queue(
+            user,
+            AccountCreated {
+                username,
+                url,
+                choose_password,
+            },
+        )
+        .await;
+    }
+
+    let email = user.email.clone();
+    passwords
+        .send_reset_link_with(&email, async |user, token| {
+            let url = frontend_url(&format!("/password/reset/{token}"), &[("email", &email)])?;
+
+            queue(
+                &user,
+                AccountCreated {
+                    username,
+                    url,
+                    choose_password,
+                },
+            )
+            .await
+        })
+        .await?;
+
+    Ok(())
 }
