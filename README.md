@@ -54,6 +54,18 @@ Admins rename the panel, upload its logo and choose its SMTP server under Admin 
 
 Under Security, admins choose who must have two-factor authentication: nobody, administrators (root admins and staff with admin roles) or everyone. Anyone who must have it but hasn't set it up only reaches `/api/v1/account` and signing out. Everything else answers 403 with an `X-Two-Factor-Required` header, for API keys too, and `/api/application` answers with the old panel's `TwoFactorAuthRequiredException`. A passkey alone doesn't count, since the password would still sign the user in without a second factor. SFTP logins aren't affected.
 
+Under Integrations, admins save a CurseForge API key, which is checked with CurseForge first and kept encrypted.
+
+## Resource history
+
+The scheduler records what every running server uses each minute, asking each node once. Minutes are kept for 48 hours and 15-minute averages for 31 days, which is what the 1h to 30d graphs show. Without the scheduler running (`schedule:work`, or `schedule:run` from cron) they stay empty.
+
+## Plugins and mods
+
+Minecraft servers have a page that searches Modrinth, Hangar, SpigotMC (through Spiget) and, once an admin adds a key, CurseForge, and installs what's found into `plugins` or `mods`. The panel reads the server's software and Minecraft version from its files. Wings does the downloading, and only from the sites' own download hosts. What the panel installed is kept in `server_addons`, so it can offer updates.
+
+The page shows for eggs with the `eula` feature. Add `minecraft_addons` to the features of an egg without it, like a Velocity or BungeeCord proxy's, to turn it on there.
+
 ## The old application API
 
 `/api/application` answers as Pterodactyl Panel's did, in its `{"object": ..., "attributes": ...}` format with `include`, filters, sorting and pagination, so billing panels and scripts written for it keep working. Its keys start with `ptla_` and reach each kind of resource as far as their scopes allow; a root admin's account key reaches all of it. `tests/application_fixtures.rs` replays the old panel's recorded responses against this one. Every endpoint is there: users, locations, nodes, allocations, servers and their databases can be read, created, changed and deleted, and servers suspended and reinstalled. Admins create and revoke application keys under Admin → Application keys, and `p:import` brings over the old panel's.

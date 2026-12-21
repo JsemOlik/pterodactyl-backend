@@ -1,6 +1,7 @@
 //! Panel-wide settings: the panel's name, who needs two-factor authentication, and how it sends email.
 
 pub mod general;
+pub mod integrations;
 pub mod logo;
 pub mod mail;
 pub mod security;
@@ -18,6 +19,7 @@ pub struct SettingsResource {
     pub general: GeneralResource,
     pub branding: BrandingResource,
     pub security: SecurityResource,
+    pub integrations: IntegrationsResource,
     pub mail: MailResource,
 }
 
@@ -39,6 +41,12 @@ pub struct BrandingResource {
 pub struct SecurityResource {
     /// Who must have two-factor authentication before they can use the panel.
     pub two_factor: TwoFactorPolicy,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct IntegrationsResource {
+    /// Whether a CurseForge API key is saved. The key itself is never returned.
+    pub has_curseforge_key: bool,
 }
 
 /// What the panel sends email with. The values are the saved settings, or `.env`'s until they're saved.
@@ -74,6 +82,9 @@ impl SettingsResource {
             },
             security: SecurityResource {
                 two_factor: settings.security.two_factor,
+            },
+            integrations: IntegrationsResource {
+                has_curseforge_key: settings.integrations.curseforge_key.is_some(),
             },
             mail: MailResource {
                 editable: mailer == "smtp",

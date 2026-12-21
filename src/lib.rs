@@ -1,4 +1,5 @@
 pub mod activity;
+pub mod addons;
 mod app;
 pub mod backups;
 pub mod catalog;

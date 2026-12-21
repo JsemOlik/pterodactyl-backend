@@ -77,6 +77,14 @@ pub struct Branding {
 /// Where uploaded logos are kept on the default storage disk.
 pub const LOGO_DIRECTORY: &str = "branding";
 
+/// Keys for other services.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Integrations {
+    /// Encrypted with the app key.
+    pub curseforge_key: Option<String>,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Settings {
     pub general: General,
@@ -84,6 +92,8 @@ pub struct Settings {
     pub branding: Branding,
     #[serde(default)]
     pub security: Security,
+    #[serde(default)]
+    pub integrations: Integrations,
     /// Saved only once an admin changes the mail settings, so `.env` stays in charge until then.
     pub mail: Option<Mail>,
 }
@@ -96,6 +106,7 @@ impl Settings {
                 general: group("general").await?.unwrap_or_default(),
                 branding: group("branding").await?.unwrap_or_default(),
                 security: group("security").await?.unwrap_or_default(),
+                integrations: group("integrations").await?.unwrap_or_default(),
                 mail: group("mail").await?,
             })
         })
@@ -116,6 +127,10 @@ impl Settings {
 
     pub async fn save_security(security: &Security) -> laravel::Result<()> {
         save("security", security).await
+    }
+
+    pub async fn save_integrations(integrations: &Integrations) -> laravel::Result<()> {
+        save("integrations", integrations).await
     }
 
     /// Where browsers load the logo from.

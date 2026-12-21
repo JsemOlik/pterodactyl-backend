@@ -141,6 +141,17 @@ pub fn routes(route: &mut Router) {
                 servers::schedules::tasks::destroy,
             );
 
+            route.prefix("/servers/{server}/addons").group(|route| {
+                route.get("/", servers::addons::index);
+                route
+                    .post("/", servers::addons::store)
+                    .middleware(Throttle::per(30, 10.minutes()).bucket("addon-install"));
+                route.get("/environment", servers::addons::environment::show);
+                route.get("/installed", servers::addons::installed::index);
+                route.delete("/installed/{folder}/{file}", servers::addons::installed::destroy);
+                route.get("/{provider}/{project}/versions", servers::addons::versions::index);
+            });
+
             route.prefix("/servers/{server}/files").group(|route| {
                 route.get("/list", servers::files::index);
                 route.get("/contents", servers::files::contents::show);
@@ -176,6 +187,7 @@ pub fn routes(route: &mut Router) {
                     route.get("/settings", admin::settings::show);
                     route.put("/settings/general", admin::settings::general::update);
                     route.put("/settings/security", admin::settings::security::update);
+                    route.put("/settings/integrations", admin::settings::integrations::update);
                     route.put("/settings/mail", admin::settings::mail::update);
                     route.post("/settings/logo", admin::settings::logo::store);
                     route.delete("/settings/logo", admin::settings::logo::destroy);
