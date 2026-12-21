@@ -143,6 +143,7 @@ use crate::http::handlers;
         handlers::servers::schedules::tasks::update,
         handlers::servers::schedules::tasks::destroy,
         handlers::servers::files::index,
+        handlers::servers::files::search::index,
         handlers::servers::files::contents::show,
         handlers::servers::files::contents::update,
         handlers::servers::files::download::show,

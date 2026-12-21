@@ -154,6 +154,9 @@ pub fn routes(route: &mut Router) {
 
             route.prefix("/servers/{server}/files").group(|route| {
                 route.get("/list", servers::files::index);
+                route
+                    .get("/search", servers::files::search::index)
+                    .middleware(Throttle::per(30, 1.minutes()).bucket("file-search"));
                 route.get("/contents", servers::files::contents::show);
                 // The editor opens files of up to 4 MiB.
                 route
