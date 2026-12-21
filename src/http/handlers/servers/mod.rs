@@ -18,6 +18,7 @@ use crate::permissions::Permission;
 use crate::workloads::{Capability, DatabaseEngine};
 
 pub mod activity;
+pub mod addons;
 pub mod allocations;
 pub mod backups;
 pub mod command;

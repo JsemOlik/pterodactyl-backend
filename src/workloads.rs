@@ -21,6 +21,8 @@ pub enum Capability {
     Activity,
     Settings,
     ConnectionInfo,
+    /// The plugin and mod browser.
+    Addons,
 }
 
 #[derive(Clone, Copy, Serialize, ToSchema)]
@@ -40,6 +42,9 @@ pub struct ManagedDatabase {
     pub database: &'static str,
     pub password_env: &'static str,
 }
+
+/// Turns the plugin and mod browser on for an egg without the `eula` feature, like a Velocity or BungeeCord proxy.
+const ADDONS_FEATURE: &str = "minecraft_addons";
 
 const ENGINES: &[ManagedDatabase] = &[
     ManagedDatabase {
@@ -96,7 +101,9 @@ impl Egg {
             EggKind::Game => {
                 caps.extend([Console, Files, Sftp, Startup, Databases]);
                 if self.features.iter().any(|f| f == "eula") {
-                    caps.push(Players);
+                    caps.extend([Players, Addons]);
+                } else if self.features.iter().any(|f| f == ADDONS_FEATURE) {
+                    caps.push(Addons);
                 }
             }
             EggKind::Database => {}
