@@ -10,6 +10,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use utoipa::ToSchema;
 
+use crate::models::{Allocation, Node};
+
 /// How long the whole ping may take.
 const TIMEOUT: Duration = Duration::from_secs(3);
 /// Large enough for a status with a 64×64 favicon, small enough that a misbehaving server can't make us buffer much.
@@ -19,6 +21,17 @@ const MAX_RESPONSE: usize = 256 * 1024;
 pub struct PlayerCount {
     pub online: u32,
     pub max: u32,
+}
+
+/// Where to ping a server: its primary allocation, or the node's address when that's bound to every IP.
+pub fn address(node: &Node, allocation: &Allocation) -> Option<(String, u16)> {
+    let host = if allocation.ip.is_unspecified() {
+        node.fqdn.clone()
+    } else {
+        allocation.ip.to_string()
+    };
+
+    Some((host, u16::try_from(allocation.port).ok()?))
 }
 
 /// Pings the server at `host:port` and reads its player count.

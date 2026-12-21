@@ -23,6 +23,7 @@ pub mod seeders;
 pub mod servers;
 pub mod settings;
 pub mod smtp;
+pub mod stats;
 pub mod testing;
 pub mod transfers;
 pub mod two_factor;

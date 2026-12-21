@@ -4,6 +4,8 @@ pub mod files;
 pub mod jwt;
 pub mod server;
 
+use std::collections::HashMap;
+
 use laravel::http::client::{self, PendingRequest};
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -144,14 +146,14 @@ pub async fn cancel_transfer(source: &Node, server: &Server) -> Result<(), clien
 }
 
 /// What Wings reports about a server right now.
-#[derive(serde::Deserialize)]
+#[derive(Clone, serde::Deserialize)]
 pub struct ServerDetails {
     pub state: String,
     pub is_suspended: bool,
     pub utilization: Utilization,
 }
 
-#[derive(serde::Deserialize, Default)]
+#[derive(Clone, serde::Deserialize, Default)]
 pub struct Utilization {
     #[serde(default)]
     pub memory_bytes: u64,
@@ -167,7 +169,7 @@ pub struct Utilization {
     pub uptime: i64,
 }
 
-#[derive(serde::Deserialize, Default)]
+#[derive(Clone, serde::Deserialize, Default)]
 pub struct Network {
     #[serde(default)]
     pub rx_bytes: u64,
@@ -177,6 +179,27 @@ pub struct Network {
 
 pub async fn server_details(node: &Node, server: &Server) -> Result<ServerDetails, client::Error> {
     wings(node).get(format!("/api/servers/{}", server.uuid)).await?.json()
+}
+
+/// The same for every server on the node, by UUID.
+pub async fn all_server_details(node: &Node) -> Result<HashMap<Uuid, ServerDetails>, client::Error> {
+    #[derive(Deserialize)]
+    struct Listed {
+        configuration: Identity,
+        #[serde(flatten)]
+        details: ServerDetails,
+    }
+    #[derive(Deserialize)]
+    struct Identity {
+        uuid: Uuid,
+    }
+
+    let servers: Vec<Listed> = wings(node).get("/api/servers").await?.json()?;
+
+    Ok(servers
+        .into_iter()
+        .map(|server| (server.configuration.uuid, server.details))
+        .collect())
 }
 
 /// Sends `action` (`start`, `stop`, `restart`, or `kill`). Wings answers before the action finishes.
