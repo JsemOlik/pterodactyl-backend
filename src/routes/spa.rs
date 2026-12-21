@@ -59,6 +59,8 @@ pub fn routes(route: &mut Router) {
             route.post("/servers/{server}/connection/password", servers::connection::reveal);
             route.put("/servers/{server}/connection/password", servers::connection::update);
             route.get("/servers/{server}/players", servers::players::show);
+            route.get("/servers/{server}/players/lists", servers::players::lists::show);
+            route.post("/servers/{server}/players/actions", servers::players::actions::store);
             route.get("/servers/{server}/stats", servers::stats::show);
             route.get("/servers/{server}/activity", servers::activity::index);
             route.post("/servers/{server}/power", servers::power::store);
