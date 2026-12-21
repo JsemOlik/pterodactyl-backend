@@ -1,21 +1,23 @@
-//! Panel-wide settings: the panel's name and how it sends email.
+//! Panel-wide settings: the panel's name, who needs two-factor authentication, and how it sends email.
 
 pub mod general;
 pub mod logo;
 pub mod mail;
+pub mod security;
 pub mod test_email;
 
 use laravel::prelude::*;
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use crate::settings::{Settings, Theme};
+use crate::settings::{Settings, Theme, TwoFactorPolicy};
 use crate::smtp::SmtpConfig;
 
 #[derive(Serialize, ToSchema)]
 pub struct SettingsResource {
     pub general: GeneralResource,
     pub branding: BrandingResource,
+    pub security: SecurityResource,
     pub mail: MailResource,
 }
 
@@ -31,6 +33,12 @@ pub struct GeneralResource {
 pub struct BrandingResource {
     /// The uploaded logo, or none for the default mark.
     pub logo_url: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct SecurityResource {
+    /// Who must have two-factor authentication before they can use the panel.
+    pub two_factor: TwoFactorPolicy,
 }
 
 /// What the panel sends email with. The values are the saved settings, or `.env`'s until they're saved.
@@ -63,6 +71,9 @@ impl SettingsResource {
             },
             branding: BrandingResource {
                 logo_url: settings.logo_url(),
+            },
+            security: SecurityResource {
+                two_factor: settings.security.two_factor,
             },
             mail: MailResource {
                 editable: mailer == "smtp",

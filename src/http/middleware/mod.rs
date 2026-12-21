@@ -6,6 +6,7 @@ use laravel::session::StartSession;
 
 use crate::http::guards::ApiKeys;
 use crate::models::{Access, AdminAccess, Area, User};
+use crate::two_factor;
 
 /// SPA API routes live in the `web` group, which renders errors as HTML unless the client asks for JSON.
 #[middleware]
@@ -67,6 +68,22 @@ impl Middleware for VerifyCsrfUnlessBearer {
 pub async fn session_only(request: Request, next: Next) -> laravel::Result<Response> {
     if request.bearer_token().is_some() {
         return Err(laravel::abort_with(403, "This action can't be done with an API key."));
+    }
+
+    Ok(next.run(request).await)
+}
+
+/// Marks the 403 of [`two_factor_policy`], so the SPA can send the user to set it up.
+pub const TWO_FACTOR_REQUIRED: &str = "x-two-factor-required";
+
+/// Turns away users who must have two-factor authentication but haven't set it up. Runs after authentication, and
+/// covers account API keys too.
+#[middleware]
+pub async fn two_factor_policy(request: Request, next: Next) -> laravel::Result<Response> {
+    if let Some(user) = request.user::<User>().await?
+        && two_factor::missing(&user).await?
+    {
+        return Err(laravel::abort_with(403, two_factor::REQUIRED).with_header(TWO_FACTOR_REQUIRED, "1"));
     }
 
     Ok(next.run(request).await)

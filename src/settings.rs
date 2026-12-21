@@ -25,6 +25,24 @@ pub enum Theme {
     System,
 }
 
+/// Who must have two-factor authentication before they can use the panel.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TwoFactorPolicy {
+    /// Nobody; it's up to each user.
+    #[default]
+    Optional,
+    /// Root admins, and anyone whose roles give them admin access.
+    Admins,
+    Everyone,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Security {
+    pub two_factor: TwoFactorPolicy,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct General {
@@ -64,6 +82,8 @@ pub struct Settings {
     pub general: General,
     #[serde(default)]
     pub branding: Branding,
+    #[serde(default)]
+    pub security: Security,
     /// Saved only once an admin changes the mail settings, so `.env` stays in charge until then.
     pub mail: Option<Mail>,
 }
@@ -75,6 +95,7 @@ impl Settings {
             Ok(Self {
                 general: group("general").await?.unwrap_or_default(),
                 branding: group("branding").await?.unwrap_or_default(),
+                security: group("security").await?.unwrap_or_default(),
                 mail: group("mail").await?,
             })
         })
@@ -91,6 +112,10 @@ impl Settings {
 
     pub async fn save_branding(branding: &Branding) -> laravel::Result<()> {
         save("branding", branding).await
+    }
+
+    pub async fn save_security(security: &Security) -> laravel::Result<()> {
+        save("security", security).await
     }
 
     /// Where browsers load the logo from.
