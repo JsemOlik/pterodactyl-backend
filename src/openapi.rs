@@ -56,6 +56,7 @@ use crate::http::handlers;
         handlers::admin::nodes::allocations::ips::index,
         handlers::admin::settings::show,
         handlers::admin::settings::general::update,
+        handlers::admin::settings::security::update,
         handlers::admin::settings::mail::update,
         handlers::admin::settings::test_email::store,
         handlers::admin::settings::logo::store,

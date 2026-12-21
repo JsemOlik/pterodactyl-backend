@@ -120,12 +120,23 @@ pub struct DisableTwoFactor {
     path = "/api/v1/account/two-factor", operation_id = "disableTwoFactor",
     tag = "account",
     request_body = DisableTwoFactor,
-    responses((status = 204), (status = 422, description = "Wrong password"))
+    responses(
+        (status = 204),
+        (status = 409, description = "The panel requires it of this user"),
+        (status = 422, description = "Wrong password"),
+    )
 )]
 pub async fn destroy(
     Authenticated(mut user): Authenticated<User>,
     input: ValidRequest<DisableTwoFactor>,
 ) -> laravel::Result<NoContent> {
+    if two_factor::required(&user).await? {
+        return Err(laravel::abort_with(
+            409,
+            "This panel requires two-factor authentication, so it can't be turned off.",
+        ));
+    }
+
     update!(user {
         totp_secret: None,
         totp_enabled_at: None,

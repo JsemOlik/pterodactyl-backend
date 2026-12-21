@@ -28,6 +28,9 @@ pub struct AccountResource {
     /// admin access.
     pub admin: Option<AdminPermissions>,
     pub two_factor_enabled: bool,
+    /// Whether the panel requires two-factor authentication of this user. Until it's enabled, only the account
+    /// endpoints work.
+    pub two_factor_required: bool,
     #[schema(value_type = String, format = DateTime)]
     pub created_at: Timestamp,
 }
@@ -45,6 +48,7 @@ impl AccountResource {
             root_admin: user.root_admin,
             admin: access.any().then_some(access.permissions),
             two_factor_enabled: user.has_two_factor(),
+            two_factor_required: crate::two_factor::required(user).await?,
             created_at: user.created_at,
         })
     }

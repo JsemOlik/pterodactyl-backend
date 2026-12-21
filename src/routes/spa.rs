@@ -2,7 +2,7 @@ use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::{account, admin, auth, branding, meta, openapi, servers};
-use crate::http::middleware::{AuthenticateSessionOrKey, accept_json, admin_area, session_only};
+use crate::http::middleware::{AuthenticateSessionOrKey, accept_json, admin_area, session_only, two_factor_policy};
 use crate::models::Area;
 
 /// The API the SPA talks to. It lives in the `web` group so it gets the session and CSRF protection. Most of it also
@@ -42,7 +42,11 @@ pub fn routes(route: &mut Router) {
                 route.post("/account/api-keys", account::api_keys::store);
                 route.delete("/account/api-keys/{identifier}", account::api_keys::destroy);
             });
+        });
 
+        // The account routes above stay open to users who still have to set up two-factor authentication.
+        let authenticated = (AuthenticateSessionOrKey, two_factor_policy);
+        route.middleware(authenticated).group(|route| {
             route.get("/servers", servers::index);
             route.get("/servers/{server}", servers::show);
             route.patch("/servers/{server}", servers::update);
@@ -170,6 +174,7 @@ pub fn routes(route: &mut Router) {
                 route.middleware(admin_area(Area::Settings)).group(|route| {
                     route.get("/settings", admin::settings::show);
                     route.put("/settings/general", admin::settings::general::update);
+                    route.put("/settings/security", admin::settings::security::update);
                     route.put("/settings/mail", admin::settings::mail::update);
                     route.post("/settings/logo", admin::settings::logo::store);
                     route.delete("/settings/logo", admin::settings::logo::destroy);

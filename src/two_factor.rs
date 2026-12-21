@@ -4,7 +4,8 @@ use laravel::model::{create, update};
 use sha2::{Digest, Sha256};
 use totp_rs::{Builder, Secret, Totp};
 
-use crate::models::{RecoveryCode, User};
+use crate::models::{AdminAccess, RecoveryCode, User};
+use crate::settings::{Settings, TwoFactorPolicy};
 
 pub const RECOVERY_CODES: usize = 10;
 
@@ -94,4 +95,22 @@ pub async fn use_recovery_code(user: &User, code: &str) -> laravel::Result<bool>
     .await?;
 
     Ok(spent == 1)
+}
+
+/// What users who must set up two-factor authentication are told.
+pub const REQUIRED: &str = "Two-factor authentication is required on this account in order to access this endpoint.";
+
+/// Whether the panel requires two-factor authentication of the user.
+pub async fn required(user: &User) -> laravel::Result<bool> {
+    Ok(match Settings::load().await?.security.two_factor {
+        TwoFactorPolicy::Optional => false,
+        TwoFactorPolicy::Admins => AdminAccess::of(user).await?.any(),
+        TwoFactorPolicy::Everyone => true,
+    })
+}
+
+/// Whether the user must have two-factor authentication, but hasn't set it up. A passkey doesn't count: the password
+/// alone would still sign them in.
+pub async fn missing(user: &User) -> laravel::Result<bool> {
+    Ok(!user.has_two_factor() && required(user).await?)
 }

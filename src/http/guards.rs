@@ -3,11 +3,12 @@ use laravel::container::singleton;
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::time::ToSpan;
-
-use crate::activity::Activity;
 use sha2::{Digest, Sha256};
 
+use crate::activity::Activity;
+use crate::http::fractal::errors::api_error;
 use crate::models::{Access, ApiKey, DeployKey, KeyKind, Node, Resource, Scopes, User};
+use crate::two_factor;
 
 /// Authenticates `Authorization: Bearer ptlc_…` requests with an account API key.
 #[singleton]
@@ -102,6 +103,15 @@ impl RequestGuard for ApplicationKeys {
             return Err(laravel::abort_with(
                 403,
                 "This account does not have permission to access the API.",
+            ));
+        }
+
+        // Under the old panel's name and status for it.
+        if two_factor::missing(&caller.user).await? {
+            return Err(api_error(
+                "TwoFactorAuthRequiredException",
+                StatusCode::BAD_REQUEST,
+                two_factor::REQUIRED,
             ));
         }
 
