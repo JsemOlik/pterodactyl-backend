@@ -72,16 +72,22 @@ fn secret(password: String) -> Response {
     params(("server" = String, Path, description = "The server's UUID or short id")),
     responses((status = 200, body = Password), (status = 403), (status = 404), (status = 409))
 )]
-pub async fn reveal(access: ClientServer) -> laravel::Result<Response> {
+pub async fn reveal(access: ClientServer, request: Request) -> laravel::Result<Response> {
     authorize(&access)?;
-    Ok(secret(
-        access
-            .server
-            .database_password
-            .as_ref()
-            .ok_or_else(|| laravel::abort(404))?
-            .to_string(),
-    ))
+    let password = access
+        .server
+        .database_password
+        .as_ref()
+        .ok_or_else(|| laravel::abort(404))?
+        .to_string();
+
+    // Logged first, so a password is never shown without a record of it.
+    access
+        .activity("server:connection.reveal-password", &request)
+        .log()
+        .await?;
+
+    Ok(secret(password))
 }
 
 /// The managed egg sets the role password before listening on its allocation.
@@ -91,7 +97,7 @@ pub async fn reveal(access: ClientServer) -> laravel::Result<Response> {
     params(("server" = String, Path, description = "The server's UUID or short id")),
     responses((status = 200, body = Password), (status = 403), (status = 404), (status = 409), (status = 502))
 )]
-pub async fn update(mut access: ClientServer) -> laravel::Result<Response> {
+pub async fn update(mut access: ClientServer, request: Request) -> laravel::Result<Response> {
     authorize(&access)?;
     let details = wings::server_details(&access.node, &access.server)
         .await
@@ -108,5 +114,11 @@ pub async fn update(mut access: ClientServer) -> laravel::Result<Response> {
         database_password: &password
     })
     .await?;
+
+    access
+        .activity("server:connection.rotate-password", &request)
+        .log()
+        .await?;
+
     Ok(secret(password))
 }
