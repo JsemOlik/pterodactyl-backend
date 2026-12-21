@@ -42,8 +42,11 @@ pub async fn update(
         .filter(|key| !key.is_empty());
     if let Some(key) = key {
         // It's sent as a header, which can't hold just anything.
-        if !key.bytes().all(|byte| byte.is_ascii_graphic()) || !addons::check_curseforge_key(key).await? {
-            invalid!(curseforge_key => "CurseForge doesn't accept this key.");
+        if !key.bytes().all(|byte| byte.is_ascii_graphic()) {
+            invalid!(curseforge_key => "A key has no spaces or special letters in it. Copy it again.");
+        }
+        if let Some(reason) = addons::check_curseforge_key(key).await? {
+            invalid!(curseforge_key => reason);
         }
     }
 

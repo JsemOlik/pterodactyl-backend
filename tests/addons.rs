@@ -457,17 +457,19 @@ async fn a_curseforge_key_turns_it_on(app: Application) -> laravel::Result<()> {
     let admin = User::factory().admin().create().await?;
     let (owner, server) = server_with(&["eula"]).await?;
     let http = client::fake()
-        .with("api.curseforge.com/v1/games/432", |request: &Request| {
-            if request.has_header("x-api-key", "good-key") { 200 } else { 403 }
-        })
-        .with(
-            "api.curseforge.com/v1/mods/search*",
-            json!({ "pagination": { "totalCount": 1 }, "data": [{
+        .with("api.curseforge.com/v1/mods/search*", |request: &Request| {
+            if request.has_header("x-api-key", "bad-key") {
+                return client::response().status(403).body("Forbidden: API Key missing or invalid");
+            }
+            if request.has_header("x-api-key", "blocked-key") {
+                return client::response().status(403);
+            }
+            client::response().json(json!({ "pagination": { "totalCount": 1 }, "data": [{
                 "id": 238222, "name": "JEI", "summary": "Items", "links": { "websiteUrl": "https://www.curseforge.com/minecraft/mc-mods/jei" },
                 "authors": [{ "name": "mezz" }], "logo": null, "downloadCount": 1234.0,
                 "dateModified": "2026-08-24T14:15:22Z", "allowModDistribution": false,
-            }] }),
-        )
+            }] }))
+        })
         .with(
             "api.curseforge.com/v1/mods/238222/files*",
             json!({ "pagination": { "totalCount": 1 }, "data": [{
@@ -487,7 +489,15 @@ async fn a_curseforge_key_turns_it_on(app: Application) -> laravel::Result<()> {
             .await
     };
 
-    save(json!("bad-key")).await.assert_unprocessable();
+    for (key, reason) in [
+        ("bad-key", "doesn't know this key"),
+        ("blocked-key", "blocking this server"),
+        ("two words", "no spaces"),
+    ] {
+        let refused = save(json!(key)).await.assert_unprocessable().json();
+        let message = refused["errors"]["curseforge_key"][0].as_str().unwrap();
+        assert!(message.contains(reason), "{message}");
+    }
     assert!(Settings::load().await?.integrations.curseforge_key.is_none());
 
     let settings = save(json!("good-key")).await.assert_ok().json();
