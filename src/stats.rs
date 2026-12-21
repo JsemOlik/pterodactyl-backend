@@ -30,6 +30,7 @@ const ROWS_AT_ONCE: usize = 1000;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum StatsRange {
+    QuarterHour,
     Hour,
     #[default]
     Day,
@@ -40,6 +41,7 @@ pub enum StatsRange {
 impl StatsRange {
     fn seconds(self) -> i64 {
         match self {
+            Self::QuarterHour => 15 * 60,
             Self::Hour => 60 * 60,
             Self::Day => 24 * 60 * 60,
             Self::Week => 7 * 24 * 60 * 60,
@@ -47,10 +49,10 @@ impl StatsRange {
         }
     }
 
-    /// Which rows to read, and how many seconds each point on the graph covers: 60 to 360 points in all.
+    /// Which rows to read, and how many seconds each point on the graph covers: 15 to 360 points in all.
     fn steps(self) -> (i32, i32) {
         match self {
-            Self::Hour => (MINUTE, 60),
+            Self::QuarterHour | Self::Hour => (MINUTE, 60),
             Self::Day => (MINUTE, 5 * 60),
             Self::Week => (QUARTER_HOUR, 30 * 60),
             Self::Month => (QUARTER_HOUR, 2 * 60 * 60),

@@ -115,9 +115,10 @@ async fn with_key(request: PendingRequest) -> laravel::Result<PendingRequest> {
     Ok(prepare(request).header("x-api-key", key))
 }
 
-/// Whether CurseForge accepts the key.
-pub async fn check_key(key: &str) -> laravel::Result<bool> {
-    let response = request(&format!("{API}/games/{MINECRAFT}"))
+/// Tries the key on a search, which is what it's for. Returns why CurseForge refused, or `None` when it works.
+pub async fn check_key(key: &str) -> laravel::Result<Option<String>> {
+    let response = request(&format!("{API}/mods/search"))
+        .query([("gameId", MINECRAFT), ("pageSize", "1")])
         .header("x-api-key", key)
         .await
         .map_err(|_| {
@@ -128,8 +129,21 @@ pub async fn check_key(key: &str) -> laravel::Result<bool> {
         })?;
 
     match response.status().as_u16() {
-        401 | 403 => Ok(false),
-        _ if response.successful() => Ok(true),
+        status @ (401 | 403) => {
+            let reason: String = response.text().trim().chars().take(200).collect();
+            tracing::warn!(status, reason, "CurseForge refused an API key");
+            // An unknown key gets told so. Anything else is about this server or what the key may do.
+            Ok(Some(if reason.contains("API Key missing or invalid") {
+                "CurseForge doesn't know this key. Copy the whole key from its console again. A key that was \
+                 replaced stops working."
+                    .to_owned()
+            } else if reason.is_empty() {
+                format!("CurseForge refused with {status} and no reason. It may be blocking this server's address.")
+            } else {
+                format!("CurseForge refused with {status}: {reason}")
+            }))
+        }
+        _ if response.successful() => Ok(None),
         status => Err(laravel::abort_with(
             502,
             format!("CurseForge answered with {status} when checking the key. Try again in a moment."),

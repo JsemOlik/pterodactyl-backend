@@ -73,6 +73,16 @@ async fn running_servers_are_recorded_every_minute(app: Application) -> laravel:
     assert_eq!(points[2]["rx"], 0.0);
     assert_eq!(points[0]["players"], json!(null));
 
+    // Which is all in the last quarter of an hour too, until it's over.
+    assert_eq!(
+        history(&app, &owner, &server, "quarter_hour").await["points"],
+        hour["points"]
+    );
+    app.travel_to(Timestamp::from_second(NOON + 16 * 60 + 30)?);
+    let quarter = history(&app, &owner, &server, "quarter_hour").await;
+    assert_eq!(quarter["step"], 60);
+    assert_eq!(quarter["points"].as_array().unwrap().len(), 1);
+
     // The longer ranges average the same minutes and keep the peaks.
     for range in ["day", "week", "month"] {
         let points = history(&app, &owner, &server, range).await["points"].clone();
