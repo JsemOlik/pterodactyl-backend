@@ -1,4 +1,6 @@
-use app::models::{Allocation, Egg, EggIcon, EggVariable, Node, Server, ServerStatus, ServerVariable, Subuser, User};
+use app::models::{
+    ActivityLog, Allocation, Egg, EggIcon, EggVariable, Node, Server, ServerStatus, ServerVariable, Subuser, User,
+};
 use app::permissions::Permission;
 use jsonwebtoken::{DecodingKey, Validation, decode};
 use laravel::db::Json;
@@ -754,6 +756,16 @@ async fn managed_login_is_private_and_applies_on_boot(app: Application) -> larav
     let server = Server::find_or_fail(server.id).await?;
     let raw = app::wings::server::load(vec![server]).await?;
     assert_eq!(raw[0].settings["environment"]["P_DATABASE_PASSWORD"], password);
+
+    // The refused attempts above aren't here, and neither is any password.
+    let logs = ActivityLog::query().order_by(ActivityLog::id).get().await?;
+    let events: Vec<&str> = logs.iter().map(|log| log.event.as_str()).collect();
+    assert_eq!(
+        events,
+        ["server:connection.reveal-password", "server:connection.rotate-password"]
+    );
+    let logged = serde_json::to_string(&logs)?;
+    assert!(!logged.contains("initial") && !logged.contains(password.as_str().unwrap()));
     Ok(())
 }
 
