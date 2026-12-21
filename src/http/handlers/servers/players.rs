@@ -30,13 +30,8 @@ pub async fn show(access: ClientServer) -> laravel::Result<Json<PlayerCount>> {
         ));
     }
     let allocation = Allocation::find_or_fail(server.allocation_id).await?;
-    // Bound to every address, the server answers on the node's.
-    let host = if allocation.ip.is_unspecified() {
-        access.node.fqdn.clone()
-    } else {
-        allocation.ip.to_string()
-    };
-    let port = u16::try_from(allocation.port).map_err(|_| laravel::abort_with(404, "The server has no valid port."))?;
+    let (host, port) = minecraft::address(&access.node, &allocation)
+        .ok_or_else(|| laravel::abort_with(404, "The server has no valid port."))?;
 
     let key = format!("server_players:{}", server.uuid);
     let players = cache::remember(&key, 15.seconds(), async || {

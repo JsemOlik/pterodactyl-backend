@@ -94,6 +94,7 @@ use crate::http::handlers;
         handlers::servers::websocket::show,
         handlers::servers::resources::show,
         handlers::servers::players::show,
+        handlers::servers::stats::show,
         handlers::servers::connection::show,
         handlers::servers::connection::reveal,
         handlers::servers::connection::update,
