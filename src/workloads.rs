@@ -23,6 +23,8 @@ pub enum Capability {
     ConnectionInfo,
     /// The plugin and mod browser.
     Addons,
+    /// Minecraft worlds.
+    Worlds,
 }
 
 #[derive(Clone, Copy, Serialize, ToSchema)]
@@ -101,7 +103,7 @@ impl Egg {
             EggKind::Game => {
                 caps.extend([Console, Files, Sftp, Startup, Databases]);
                 if self.features.iter().any(|f| f == "eula") {
-                    caps.extend([Players, Addons]);
+                    caps.extend([Players, Addons, Worlds]);
                 } else if self.features.iter().any(|f| f == ADDONS_FEATURE) {
                     caps.push(Addons);
                 }

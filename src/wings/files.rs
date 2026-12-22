@@ -125,7 +125,9 @@ pub async fn copy(node: &Node, server: &Server, location: &str) -> Result<(), cl
 }
 
 pub async fn delete(node: &Node, server: &Server, root: &str, files: &[String]) -> Result<(), client::Error> {
+    // A world can hold many thousands of files.
     wings(node)
+        .timeout(60.seconds())
         .post(path(server, "delete"))
         .json(serde_json::json!({ "root": root, "files": files }))
         .await?;
