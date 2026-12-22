@@ -20,7 +20,7 @@ use crate::workloads::Capability;
 use installed::InstalledAddon;
 
 /// Refuses servers that don't take plugins or mods.
-fn supported(access: &ServerAccess) -> laravel::Result<()> {
+pub(super) fn supported(access: &ServerAccess) -> laravel::Result<()> {
     if access.server.capabilities().contains(&Capability::Addons) {
         Ok(())
     } else {
@@ -91,6 +91,9 @@ pub struct InstallAddon {
     loader: AddonLoader,
     #[validate(max_length(32))]
     game_version: Option<String>,
+    /// Only replace one that's still on the server, so an update can't bring back a file somebody deleted.
+    #[serde(default)]
+    only_update: bool,
 }
 
 /// Put a plugin or mod on the server. One that's already there is replaced, which is also how to update it. The server
@@ -104,7 +107,7 @@ pub struct InstallAddon {
     responses(
         (status = 201, body = InstalledAddon),
         (status = 403),
-        (status = 404, description = "There's no such project or version for this server"),
+        (status = 404, description = "There's no such project or version for this server, or nothing to update"),
         (status = 409, description = "The file can't be downloaded by the panel, or the server can't be used"),
         (status = 422),
         (status = 429),
@@ -142,6 +145,21 @@ pub async fn store(
             & ServerAddon::project_id.eq(&project.project_id),
     )
     .await?;
+    if input.only_update {
+        let there = match &previous {
+            Some(old) => installed::jars(&access, old.folder)
+                .await?
+                .iter()
+                .any(|jar| jar.name == old.file),
+            None => false,
+        };
+        if !there {
+            return Err(laravel::abort_with(
+                404,
+                format!("{} isn't on the server any more.", project.name),
+            ));
+        }
+    }
     let replaced = previous
         .as_ref()
         .filter(|old| old.file != file.name || old.folder != folder);
@@ -209,6 +227,8 @@ pub async fn store(
             page_url: &project.page_url,
             folder: folder,
             file: &file.name,
+            loader: Some(input.loader),
+            game_version: target.game_version.clone(),
         })
         .await
     })

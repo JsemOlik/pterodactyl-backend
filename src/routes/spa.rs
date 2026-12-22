@@ -50,6 +50,10 @@ pub fn routes(route: &mut Router) {
         let authenticated = (AuthenticateSessionOrKey, two_factor_policy);
         route.middleware(authenticated).group(|route| {
             route.get("/servers", servers::index);
+            route.get("/updates", servers::updates::index);
+            route
+                .post("/servers/{server}/updates/check", servers::updates::store)
+                .middleware(Throttle::per(60, 10.minutes()).bucket("update-check"));
             route.get("/servers/{server}", servers::show);
             route.patch("/servers/{server}", servers::update);
             route.post("/servers/{server}/icon", servers::icon::store);
@@ -149,7 +153,8 @@ pub fn routes(route: &mut Router) {
                 route.get("/", servers::addons::index);
                 route
                     .post("/", servers::addons::store)
-                    .middleware(Throttle::per(30, 10.minutes()).bucket("addon-install"));
+                    // Updating everything at once takes one for each plugin or mod.
+                    .middleware(Throttle::per(200, 10.minutes()).bucket("addon-install"));
                 route.get("/environment", servers::addons::environment::show);
                 route.get("/installed", servers::addons::installed::index);
                 route.delete("/installed/{folder}/{file}", servers::addons::installed::destroy);
