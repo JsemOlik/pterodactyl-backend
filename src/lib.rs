@@ -30,6 +30,7 @@ pub mod stats;
 pub mod testing;
 pub mod transfers;
 pub mod two_factor;
+pub mod updates;
 pub mod variable_rules;
 pub mod wings;
 pub mod workloads;

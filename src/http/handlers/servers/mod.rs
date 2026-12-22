@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::http::server_access::{ClientServer, ServerAccess};
-use crate::models::{AdminAccess, Egg, EggIcon, EggKind, Server, ServerStatus, ServerTransfer, Subuser};
+use crate::models::{AdminAccess, Egg, EggIcon, EggKind, Node, Server, ServerStatus, ServerTransfer, Subuser, User};
 use crate::openapi::Page;
 use crate::permissions::Permission;
 use crate::workloads::{Capability, DatabaseEngine};
@@ -36,6 +36,7 @@ pub mod schedules;
 pub mod startup;
 pub mod stats;
 pub mod subusers;
+pub mod updates;
 pub mod websocket;
 
 #[derive(Serialize, ToSchema)]
@@ -110,7 +111,7 @@ pub struct ServerResource {
 }
 
 impl ServerResource {
-    fn new(access: &ServerAccess, server: &Server) -> Self {
+    pub(crate) fn new(access: &ServerAccess, server: &Server) -> Self {
         let node = &access.node;
         Self {
             kind: server.egg.kind,
@@ -181,6 +182,55 @@ pub struct ServerFilters {
     per_page: u64,
 }
 
+/// A user looking at many servers at once, with what's needed to tell their access to each.
+pub(crate) struct Viewer {
+    pub user: User,
+    staff: bool,
+    /// What the user was given on servers they don't own.
+    shared: HashMap<u64, Vec<Permission>>,
+    transferring: HashSet<u64>,
+}
+
+impl Viewer {
+    pub async fn of(user: User) -> laravel::Result<Self> {
+        let staff = AdminAccess::of(&user).await?.access_servers();
+        let shared = Subuser::query()
+            .filter(Subuser::user_id.eq(user.id))
+            .get()
+            .await?
+            .into_iter()
+            .map(|subuser| (subuser.server_id, subuser.permissions.0))
+            .collect();
+        // Few servers are ever moving at once, so one query covers them.
+        let transferring = ServerTransfer::query()
+            .filter(ServerTransfer::successful.is_null())
+            .pluck(ServerTransfer::server_id)
+            .await?
+            .into_iter()
+            .collect();
+
+        Ok(Self {
+            user,
+            staff,
+            shared,
+            transferring,
+        })
+    }
+
+    /// The user's access to a server they own, share, or see as staff. Its node has to be loaded.
+    pub fn access(&self, server: Server) -> ServerAccess {
+        let full_access = server.owner_id == self.user.id || self.staff;
+        ServerAccess {
+            node: Node::clone(&server.node),
+            user: self.user.clone(),
+            staff: self.staff,
+            subuser_permissions: (!full_access).then(|| self.shared.get(&server.id).cloned().unwrap_or_default()),
+            transferring: self.transferring.contains(&server.id),
+            server,
+        }
+    }
+}
+
 #[utoipa::path(
     get,
     path = "/api/v1/servers", operation_id = "listMyServers",
@@ -194,7 +244,7 @@ pub struct ServerFilters {
     responses((status = 200, body = Page<ServerResource>))
 )]
 pub async fn index(
-    Authenticated(user): Authenticated<crate::models::User>,
+    Authenticated(user): Authenticated<User>,
     Query(filters): Query<ServerFilters>,
 ) -> laravel::Result<Json<Paginator<ServerResource>>> {
     let search = filters
@@ -202,28 +252,13 @@ pub async fn index(
         .as_deref()
         .map(str::trim)
         .filter(|search| !search.is_empty());
-    let staff = AdminAccess::of(&user).await?.access_servers();
-    let everything = filters.scope == ServerScope::All && staff;
-    // What the user was given on servers they don't own.
-    let shared: HashMap<u64, Vec<Permission>> = Subuser::query()
-        .filter(Subuser::user_id.eq(user.id))
-        .get()
-        .await?
-        .into_iter()
-        .map(|subuser| (subuser.server_id, subuser.permissions.0))
-        .collect();
-
-    // Few servers are ever moving at once, so one query covers the page.
-    let transferring: HashSet<u64> = ServerTransfer::query()
-        .filter(ServerTransfer::successful.is_null())
-        .pluck(ServerTransfer::server_id)
-        .await?
-        .into_iter()
-        .collect();
+    let viewer = Viewer::of(user).await?;
+    let user_id = viewer.user.id;
+    let everything = filters.scope == ServerScope::All && viewer.staff;
 
     let servers = Server::query()
         .when(!everything, |query| {
-            query.filter(Server::owner_id.eq(user.id) | Server::subusers.exists_where(Subuser::user_id.eq(user.id)))
+            query.filter(Server::owner_id.eq(user_id) | Server::subusers.exists_where(Subuser::user_id.eq(user_id)))
         })
         .when_some(search, |query, search| {
             let exact = search.parse::<Uuid>().map_or_else(
@@ -238,15 +273,7 @@ pub async fn index(
         .paginate(filters.per_page)
         .await?
         .map(|server| {
-            let full_access = server.owner_id == user.id || staff;
-            let access = ServerAccess {
-                node: crate::models::Node::clone(&server.node),
-                user: user.clone(),
-                staff,
-                subuser_permissions: (!full_access).then(|| shared.get(&server.id).cloned().unwrap_or_default()),
-                transferring: transferring.contains(&server.id),
-                server,
-            };
+            let access = viewer.access(server);
             ServerResource::new(&access, &access.server)
         });
 

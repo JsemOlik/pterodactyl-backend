@@ -100,6 +100,8 @@ use crate::http::handlers;
         handlers::servers::players::lists::show,
         handlers::servers::players::actions::store,
         handlers::servers::stats::show,
+        handlers::servers::updates::index,
+        handlers::servers::updates::store,
         handlers::servers::addons::index,
         handlers::servers::addons::store,
         handlers::servers::addons::environment::show,

@@ -72,7 +72,7 @@ Servers with the `eula` feature can run modpacks from Modrinth, CurseForge (need
 
 ## Alert emails
 
-The scheduler's check every minute also looks for trouble, and a queue worker sends the emails. Each user picks theirs under Account; everything is on to begin with.
+The scheduler's check every minute also looks for trouble, and a queue worker sends the emails. Each user picks theirs under Account; everything but the one about [updates](#updates) is on to begin with.
 
 - **A server stopped or restarted by itself:** to its owner, at most once an hour. Wings doesn't report crashes, so the panel goes by servers that went down with nothing in the activity log that explains it. That's known two minutes later, since Wings sends its log once a minute. Someone typing `/stop` in the game looks the same as a crash.
 - **A server used 90% of its disk limit:** to its owner, and again only after it went below 80%.
@@ -92,6 +92,10 @@ Minecraft servers (eggs with the `eula` feature) have a page to kick, ban, op an
 Minecraft servers have a page that searches Modrinth, Hangar, SpigotMC (through Spiget) and, once an admin adds a key, CurseForge, and installs what's found into `plugins` or `mods`. The panel reads the server's software and Minecraft version from its files. Wings does the downloading, and only from the sites' own download hosts. What the panel installed is kept in `server_addons`, so it can offer updates.
 
 The page shows for eggs with the `eula` feature. Add `minecraft_addons` to the features of an egg without it, like a Velocity or BungeeCord proxy's, to turn it on there.
+
+## Updates
+
+Every day at 06:00 UTC the scheduler looks for newer versions of the plugins, mods and modpacks the panel installed, for the software and Minecraft version each server's files say it runs. What it finds is kept in `server_addons` and `server_modpacks`, so `/api/v1/updates` answers without asking any site; users can also check a server right away. Betas are only offered to whoever runs one, and modpack versions only for the pack's current version of Minecraft. Jars put there by hand aren't tracked. Anyone who turns it on under Account gets one email a day when there's something new.
 
 ## The old application API
 

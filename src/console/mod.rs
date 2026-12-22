@@ -20,4 +20,10 @@ fn schedule(schedule: &mut Schedule) {
         .name("prune-server-stats")
         .hourly()
         .on_one_runner();
+    schedule
+        .call(crate::updates::check_all)
+        .name("check-for-updates")
+        .daily_at("06:00")
+        .on_one_runner()
+        .without_overlapping_for(2.hours());
 }

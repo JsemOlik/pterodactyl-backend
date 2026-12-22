@@ -31,6 +31,10 @@ pub struct ServerModpack {
     pub keep: Keep,
     pub previous_startup: String,
     pub previous_image: String,
+    /// The newer version the last check found.
+    pub latest_version_id: Option<String>,
+    pub latest_version_name: Option<String>,
+    pub checked_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

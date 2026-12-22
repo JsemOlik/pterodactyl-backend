@@ -1,5 +1,5 @@
 //! Emails about things going wrong: a server that stopped by itself, a full disk, a failed backup, a node that
-//! doesn't answer. Each user picks which ones they get. Server emails go to the owner, node emails to root admins.
+//! doesn't answer. Also about updates, for those who want it. Each user picks which ones they get. Server emails go to the owner, node emails to root admins.
 
 use std::collections::{HashMap, HashSet};
 
@@ -33,6 +33,9 @@ const DISK_FINE: i64 = 80;
 
 const ROWS_AT_ONCE: usize = 1000;
 
+/// How many updates an email names for each server.
+const MAX_NAMES: usize = 15;
+
 /// What makes a server stop, besides the power buttons.
 const STOPPING_EVENTS: [&str; 7] = [
     "server:power.stop",
@@ -60,6 +63,10 @@ pub struct AlertSettings {
     /// A node doesn't answer, or does again. Only root admins get these.
     #[serde(default = "on")]
     pub node_offline: bool,
+    /// There are new versions of plugins, mods or modpacks on their servers, at most once a day. Off until they turn
+    /// it on, since nothing is wrong.
+    #[serde(default)]
+    pub updates_available: bool,
 }
 
 fn on() -> bool {
@@ -73,6 +80,7 @@ impl Default for AlertSettings {
             disk_full: true,
             backup_failed: true,
             node_offline: true,
+            updates_available: false,
         }
     }
 }
@@ -351,6 +359,39 @@ pub async fn backup_failed(server: &Server, name: Option<&str>) -> laravel::Resu
             ],
             button: "Open backups".to_owned(),
             url: server_url(server, "/backups")?,
+            settings_url: settings_url()?,
+        },
+    )
+    .await;
+
+    Ok(())
+}
+
+/// Tells a user what the daily check found: each server's name, with the names of what can be updated.
+pub async fn updates_found(owner: &User, servers: &[(String, Vec<String>)]) -> laravel::Result<()> {
+    if !owner.alert_settings().updates_available {
+        return Ok(());
+    }
+    let count: usize = servers.iter().map(|(_, names)| names.len()).sum();
+    let mut lines = vec!["The panel found new versions of these:".to_owned()];
+    lines.extend(servers.iter().map(|(server, names)| {
+        let listed = names.iter().take(MAX_NAMES).cloned().collect::<Vec<_>>().join(", ");
+        match names.len().saturating_sub(MAX_NAMES) {
+            0 => format!("{server}: {listed}"),
+            more => format!("{server}: {listed} and {more} more"),
+        }
+    }));
+    send(
+        owner,
+        AlertEmail {
+            subject: if count == 1 {
+                format!("An update for {} is available", servers[0].0)
+            } else {
+                format!("{count} updates are available")
+            },
+            lines,
+            button: "Open updates".to_owned(),
+            url: frontend_url("/updates", &[])?,
             settings_url: settings_url()?,
         },
     )
