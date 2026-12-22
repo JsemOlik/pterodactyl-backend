@@ -48,6 +48,20 @@ async fn find(access: &ServerAccess) -> laravel::Result<Option<ServerModpack>> {
     ServerModpack::first_where(ServerModpack::server_id.eq(access.server.id)).await
 }
 
+/// Whether the pack's last install wrote its marker.
+async fn is_complete(access: &ServerAccess, modpack: &ServerModpack) -> Result<bool, client::Error> {
+    // Wings fails on a file that isn't there.
+    let root = files::list(&access.node, &access.server, "/").await?;
+    if !root.iter().any(|file| file.name == script::MARKER) {
+        return Ok(false);
+    }
+    let marker = files::contents(&access.node, &access.server, script::MARKER, 200)
+        .await?
+        .unwrap_or_default();
+
+    Ok(String::from_utf8_lossy(&marker).trim() == modpack.install_id.to_string())
+}
+
 /// Which modpack the server runs, and whether installing it worked.
 #[utoipa::path(
     get,
@@ -69,12 +83,9 @@ pub async fn show(access: ClientServer) -> laravel::Result<Json<CurrentModpack>>
         return Ok(Json(CurrentModpack { modpack: None }));
     };
 
-    let marker = match files::contents(&access.node, &access.server, script::MARKER, 200).await {
-        Ok(marker) => marker.unwrap_or_default(),
-        Err(client::Error::Status(response)) if response.status().as_u16() == 404 => Vec::new(),
-        Err(error) => return Err(files::error(&access.node, &access.server, error)),
-    };
-    let complete = String::from_utf8_lossy(&marker).trim() == modpack.install_id.to_string();
+    let complete = is_complete(&access, &modpack)
+        .await
+        .map_err(|error| files::error(&access.node, &access.server, error))?;
 
     Ok(Json(CurrentModpack {
         modpack: Some(InstalledModpack {

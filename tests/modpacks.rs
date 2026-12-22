@@ -200,8 +200,29 @@ async fn a_pack_is_installed_updated_and_removed(app: Application) -> laravel::R
     installed(&app, &node, &server).await;
 
     let row = ServerModpack::query().first_or_fail().await?;
-    for (marker, complete) in [(row.install_id.to_string() + "\n", true), ("another".to_owned(), false)] {
-        let _http = client::fake().with("*/files/contents*", client::response().body(marker));
+    let finished = row.install_id.to_string() + "\n";
+    for (marker, complete) in [
+        (Some(finished), true),
+        (Some("another".to_owned()), false),
+        (None, false),
+    ] {
+        let listed: Vec<_> = marker
+            .iter()
+            .map(|_| {
+                json!({
+                    "name": ".modpack", "created": "", "modified": "", "mode": "-rw-r--r--", "mode_bits": "644",
+                    "size": 37, "directory": false, "file": true, "symlink": false, "mime": "text/plain",
+                })
+            })
+            .collect();
+        // Wings' answer when the file isn't there.
+        let contents = marker.map_or_else(
+            || client::response().status(500).json(json!({ "error": "unexpected" })),
+            |marker| client::response().body(marker),
+        );
+        let _http = client::fake()
+            .with("*/files/list-directory*", json!(listed))
+            .with("*/files/contents*", contents);
         app.get(url(&server, "modpack"))
             .acting_as(&owner)
             .await
