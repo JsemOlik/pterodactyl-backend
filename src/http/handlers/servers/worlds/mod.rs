@@ -5,7 +5,7 @@ pub mod archives;
 
 use laravel::http::NoContent;
 use laravel::prelude::*;
-use laravel::validation::ValidRequest;
+use laravel::validation::{ValidRequest, invalid};
 use utoipa::ToSchema;
 
 use crate::http::server_access::{ClientServer, ServerAccess};
@@ -66,7 +66,7 @@ pub struct NewWorld {
 fn checked_seed(seed: Option<&String>) -> laravel::Result<&str> {
     let seed = seed.map(|seed| seed.trim()).unwrap_or_default();
     if seed.chars().any(char::is_control) {
-        return Err(laravel::abort_with(422, "The seed has to be a single line."));
+        invalid!(seed => "The seed has to be a single line.");
     }
 
     Ok(seed)

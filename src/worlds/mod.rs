@@ -11,6 +11,7 @@ use laravel::cache;
 use laravel::http::client;
 use laravel::prelude::*;
 use laravel::stream::{self, StreamExt};
+use laravel::validation::invalid;
 use serde::{Deserialize, Serialize};
 use tokio::time::{Instant, timeout_at};
 use utoipa::ToSchema;
@@ -161,20 +162,14 @@ impl Root {
     /// Refuses a name that can't be a new world's.
     pub fn check_new(&self, name: &str) -> laravel::Result<()> {
         if !is_world_name(name) {
-            return Err(laravel::abort_with(
-                422,
-                "Use letters, numbers, spaces, dots, dashes and underscores for the name, and don't end it in _nether \
-                 or _the_end.",
-            ));
+            invalid!(name => "Use letters, numbers, spaces, dots, dashes and underscores, and don't end it in _nether \
+                or _the_end.");
         }
         let taken = std::iter::once(name.to_owned())
             .chain(DIMENSIONS.map(|dimension| format!("{name}{dimension}")))
             .any(|folder| self.entries.iter().any(|file| file.name.eq_ignore_ascii_case(&folder)));
         if taken || RESERVED.iter().any(|reserved| name.eq_ignore_ascii_case(reserved)) {
-            return Err(laravel::abort_with(
-                422,
-                format!("The server already has something called “{name}”. Pick another name."),
-            ));
+            invalid!(name => format!("The server already has something called “{name}”. Pick another name."));
         }
 
         Ok(())

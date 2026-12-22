@@ -256,6 +256,7 @@ async fn switching_and_making_worlds_only_changes_the_settings(app: Application)
     for taken in ["survival", "plugins", "old.zip", "../x", "x_nether"] {
         let refused = setup.post(&app, "", json!({ "name": taken })).await;
         assert_eq!(refused.status(), 422, "{taken}");
+        assert!(refused.json()["errors"]["name"][0].is_string(), "{taken}");
     }
     // Without a seed the old one would make the same world again.
     setup
