@@ -170,7 +170,7 @@ pub async fn perform(task: &Task, server: &Server, node: &Node, config: &Config)
                     is_locked: false,
                     ignored_files: task.payload.lines().map(ToOwned::to_owned).collect(),
                 },
-                true,
+                Some(task),
             )
             .await?;
             Activity::system("server:backup.start")
@@ -181,13 +181,7 @@ pub async fn perform(task: &Task, server: &Server, node: &Node, config: &Config)
                 .log()
                 .await?;
             for old in rotated {
-                Activity::system("server:backup.delete")
-                    .subject(server)
-                    .property("name", &old.name)
-                    .property("failed", false)
-                    .property("rotated", true)
-                    .log()
-                    .await?;
+                backups::log_rotated(server, &old.name).await?;
             }
             Ok(())
         }

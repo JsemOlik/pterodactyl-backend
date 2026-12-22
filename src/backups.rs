@@ -6,8 +6,9 @@ use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 use laravel::time::Timestamp;
 
+use crate::activity::Activity;
 use crate::config::backups::Backups;
-use crate::models::{Backup, BackupDisk, Node, Server};
+use crate::models::{Backup, BackupDisk, Node, Server, Task};
 use crate::s3::{self, Bucket};
 use crate::wings;
 
@@ -23,14 +24,15 @@ pub struct Started {
     pub rotated: Vec<Backup>,
 }
 
-/// Starts a backup on Wings. At the server's limit it's refused, unless `rotate` is set (for schedules, as in the
-/// PHP panel): then the oldest unlocked backups are deleted to make room once Wings has accepted the new one.
+/// Starts a backup on Wings. At the server's limit it's refused, unless a scheduled `task` makes it (as in the PHP
+/// panel): then the oldest unlocked backups are deleted to make room once Wings has accepted the new one. A task that
+/// keeps a number of backups gives up its own before anyone else's.
 pub async fn start(
     config: &Backups,
     node: &Node,
     server: &Server,
     new: NewBackup,
-    rotate: bool,
+    task: Option<&Task>,
 ) -> laravel::Result<Started> {
     if server.backup_limit <= 0 {
         return Err(laravel::abort_with(409, "This server can't have backups."));
@@ -89,9 +91,9 @@ pub async fn start(
                     ),
                 )
             };
-            if !rotate {
+            let Some(task) = task else {
                 return Err(full());
-            }
+            };
             let needed = used - limit + 1;
             rotated = Backup::query()
                 .filter(
@@ -101,12 +103,16 @@ pub async fn start(
                 )
                 .order_by(Backup::created_at)
                 .order_by(Backup::id)
-                .limit(needed)
                 .get()
                 .await?;
             if (rotated.len() as u64) < needed {
                 return Err(full());
             }
+            if task.keep.is_some() {
+                // Keeps the order they were made in.
+                rotated.sort_by_key(|backup| backup.task_id != Some(task.id));
+            }
+            rotated.truncate(usize::try_from(needed)?);
         }
 
         let backup = create!(Backup {
@@ -116,6 +122,7 @@ pub async fn start(
             ignored_files: laravel::db::Json(ignored_files.clone()),
             disk,
             is_locked: new.is_locked,
+            task_id: task.map(|task| task.id),
         })
         .await?;
 
@@ -157,6 +164,45 @@ pub async fn start(
         backup,
         rotated: deleted,
     })
+}
+
+/// Deletes the oldest backups the task made, down to the number it keeps. Locked ones stay, and aren't counted. Called
+/// once a new one is finished, so a failed backup never costs a good one.
+pub async fn prune(config: &Backups, node: &Node, server: &Server, task: &Task) -> laravel::Result<()> {
+    let Some(keep) = task.keep.and_then(|keep| usize::try_from(keep).ok()) else {
+        return Ok(());
+    };
+    let backups = Backup::query()
+        .filter(
+            Backup::server_id.eq(server.id)
+                & Backup::task_id.eq(task.id)
+                & Backup::is_locked.eq(false)
+                & Backup::is_successful.eq(true),
+        )
+        .order_by(Backup::created_at.desc())
+        .order_by(Backup::id.desc())
+        .get()
+        .await?;
+    for old in backups.into_iter().skip(keep) {
+        let name = old.name.clone();
+        delete(config, node, server, old).await?;
+        log_rotated(server, &name).await?;
+    }
+
+    Ok(())
+}
+
+/// Notes that the panel deleted an old backup by itself.
+pub async fn log_rotated(server: &Server, name: &str) -> laravel::Result<()> {
+    Activity::system("server:backup.delete")
+        .subject(server)
+        .property("name", name)
+        .property("failed", false)
+        .property("rotated", true)
+        .log()
+        .await?;
+
+    Ok(())
 }
 
 /// Deletes the backup's archive, then its row. The archive goes first, so the row stays if the node or bucket

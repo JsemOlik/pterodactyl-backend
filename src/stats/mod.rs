@@ -1,5 +1,8 @@
 //! What each server used over the last month. Every minute the scheduler asks each node's Wings about its servers and
-//! keeps the answers for two days, and adds them up into quarter-hour rows that are kept for 30.
+//! keeps the answers for two days, and adds them up into quarter-hour rows that are kept for 30. The same goes for each
+//! node as a whole.
+
+pub mod nodes;
 
 use std::collections::HashMap;
 
@@ -140,6 +143,8 @@ pub async fn record() -> laravel::Result<()> {
     if let Err(error) = alerts::watch(&reports, at).await {
         tracing::error!(?error, "couldn't check the servers and nodes for problems");
     }
+
+    nodes::record(&reports, at).await?;
 
     let mut running = Vec::new();
     for (node, details) in reports {
@@ -288,7 +293,7 @@ pub async fn prune() -> laravel::Result<()> {
     .delete()
     .await?;
 
-    Ok(())
+    nodes::prune(minutes, quarters).await
 }
 
 /// What the server used over the range, oldest first.

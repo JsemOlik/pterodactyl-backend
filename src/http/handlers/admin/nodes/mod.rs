@@ -13,6 +13,9 @@ use crate::openapi::Page;
 pub mod allocations;
 pub mod configuration;
 pub mod deploy_key;
+pub mod servers;
+pub mod stats;
+pub mod status;
 pub mod system_information;
 pub mod token;
 

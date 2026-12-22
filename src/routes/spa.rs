@@ -68,6 +68,7 @@ pub fn routes(route: &mut Router) {
             route.get("/servers/{server}/players/lists", servers::players::lists::show);
             route.post("/servers/{server}/players/actions", servers::players::actions::store);
             route.get("/servers/{server}/stats", servers::stats::show);
+            route.get("/servers/{server}/crash", servers::crash::show);
             route.get("/servers/{server}/activity", servers::activity::index);
             route.post("/servers/{server}/power", servers::power::store);
             route.post("/servers/{server}/command", servers::command::store);
@@ -252,6 +253,7 @@ pub fn routes(route: &mut Router) {
                 route.middleware(admin_area(Area::Nodes)).group(|route| {
                     route.get("/nodes", admin::nodes::index);
                     route.post("/nodes", admin::nodes::store);
+                    route.get("/nodes/status", admin::nodes::status::index);
                     route.get("/nodes/{node}", admin::nodes::show);
                     route.put("/nodes/{node}", admin::nodes::update);
                     route.delete("/nodes/{node}", admin::nodes::destroy);
@@ -259,6 +261,8 @@ pub fn routes(route: &mut Router) {
                         "/nodes/{node}/system-information",
                         admin::nodes::system_information::show,
                     );
+                    route.get("/nodes/{node}/stats", admin::nodes::stats::show);
+                    route.get("/nodes/{node}/servers", admin::nodes::servers::index);
                     route.get("/nodes/{node}/allocations", admin::nodes::allocations::index);
                     route.post("/nodes/{node}/allocations", admin::nodes::allocations::store);
                     route.delete("/nodes/{node}/allocations", admin::nodes::allocations::batch::destroy);

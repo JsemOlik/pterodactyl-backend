@@ -212,6 +212,21 @@ pub async fn power(node: &Node, server: &Server, action: &str) -> Result<(), cli
     Ok(())
 }
 
+/// The last 100 lines the server's container wrote, oldest first.
+pub async fn console(node: &Node, server: &Server) -> Result<Vec<String>, client::Error> {
+    #[derive(Deserialize)]
+    struct Logs {
+        data: Option<Vec<String>>,
+    }
+
+    let logs: Logs = wings(node)
+        .get(format!("/api/servers/{}/logs", server.uuid))
+        .await?
+        .json()?;
+
+    Ok(logs.data.unwrap_or_default())
+}
+
 /// Types `command` into the server's console. Wings refuses with a 502 when the server isn't running.
 pub async fn send_command(node: &Node, server: &Server, command: &str) -> Result<(), client::Error> {
     wings(node)

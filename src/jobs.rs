@@ -5,8 +5,9 @@ use laravel::prelude::*;
 use laravel::queue::{Queueable, job};
 use laravel::str::Uuid;
 
+use crate::config::backups::Backups;
 use crate::models::{Node, Schedule, Server, Task, TaskAction};
-use crate::{alerts, schedules, wings};
+use crate::{alerts, backups, schedules, wings};
 
 /// Has Wings drop a user's open websockets and SFTP sessions on a server, after their access to it changed.
 /// Retries for a while in case the node is briefly unreachable.
@@ -28,6 +29,27 @@ impl RevokeServerAccess {
         wings::deauthorize_user(&node, self.user, &[server.uuid]).await?;
 
         Ok(())
+    }
+}
+
+/// Deletes the backups a scheduled task made beyond the number it keeps.
+#[derive(Queueable)]
+pub struct PruneBackups {
+    pub task_id: u64,
+}
+
+#[job(tries = 3, timeout = 120.seconds(), backoff = [60.seconds(), 300.seconds()])]
+impl PruneBackups {
+    async fn handle(self) -> laravel::Result<()> {
+        // Deleted in the meantime, so its backups are nobody's to delete.
+        let Some(task) = Task::find(self.task_id).await? else {
+            return Ok(());
+        };
+        let schedule = Schedule::find_or_fail(task.schedule_id).await?;
+        let server = Server::find_or_fail(schedule.server_id).await?;
+        let node = Node::find_or_fail(server.node_id).await?;
+
+        backups::prune(laravel::config().section::<Backups>(), &node, &server, &task).await
     }
 }
 

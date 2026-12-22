@@ -485,3 +485,126 @@ async fn scheduled_backups_make_room_by_deleting_the_oldest_unlocked_one(_app: A
 
     Ok(())
 }
+
+/// Wings reporting that the server's newest backup is finished.
+async fn finish_newest(app: &Application, setup: &Setup, successful: bool) -> laravel::Result<Backup> {
+    let newest = Backup::query()
+        .filter(Backup::server_id.eq(setup.server.id))
+        .order_by(Backup::id.desc())
+        .first_or_fail()
+        .await?;
+    app.post(format!("/api/remote/backups/{}", newest.uuid))
+        .token(format!(
+            "{}.{}",
+            setup.node.daemon_token_id,
+            setup.node.daemon_token.as_str()
+        ))
+        .json(json!({ "successful": successful, "checksum": "abc", "checksum_type": "sha1", "size": 1 }))
+        .await
+        .assert_no_content();
+
+    Ok(newest)
+}
+
+#[laravel::test]
+async fn a_backup_task_keeps_as_many_of_its_own_as_it_should(app: Application) -> laravel::Result<()> {
+    let mut setup = setup().await?;
+    update!(setup.server { backup_limit: 10 }).await?;
+    let _http = client::fake().with("*", 204);
+    let by_hand =
+        create!(Backup::factory() { server: &setup.server, created_at: Timestamp::now() - 48.hours() }).await?;
+    let schedule = create!(Schedule::factory() { server: &setup.server }).await?;
+    let backup = task(&schedule, 1, TaskAction::Backup, "").await?;
+    Task::query()
+        .filter(Task::id.eq(backup.id))
+        .update()
+        .keep(Some(2))
+        .await?;
+    let made_by_hand_or = async |ids: &[u64]| -> laravel::Result<bool> {
+        let mut left = Backup::query().order_by(Backup::id).pluck(Backup::id).await?;
+        left.retain(|id| *id != by_hand.id);
+        Ok(left == ids && Backup::find(by_hand.id).await?.is_some())
+    };
+
+    // The throttle is for people, but counts these too.
+    let mut made = Vec::new();
+    for hour in 0..4 {
+        app.travel_to(Timestamp::now() + (hour * 6).hours());
+        app::schedules::run(schedule.id, true).await?;
+        made.push(finish_newest(&app, &setup, true).await?.id);
+    }
+    assert!(made_by_hand_or(&made[2..]).await?);
+
+    // A failed one costs nothing.
+    app.travel_to(Timestamp::now() + 30.hours());
+    app::schedules::run(schedule.id, true).await?;
+    let failed = finish_newest(&app, &setup, false).await?.id;
+    assert!(made_by_hand_or(&[made[2], made[3], failed]).await?);
+
+    // Locked ones stay on top of the two.
+    Backup::query()
+        .filter(Backup::id.eq(made[2]))
+        .update()
+        .is_locked(true)
+        .await?;
+    app.travel_to(Timestamp::now() + 36.hours());
+    app::schedules::run(schedule.id, true).await?;
+    let newest = finish_newest(&app, &setup, true).await?.id;
+    assert!(made_by_hand_or(&[made[2], made[3], failed, newest]).await?);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_task_that_keeps_backups_gives_up_its_own_first(_app: Application) -> laravel::Result<()> {
+    let setup = setup().await?;
+    let _http = client::fake().with("*", 204);
+    let schedule = create!(Schedule::factory() { server: &setup.server }).await?;
+    let backup = task(&schedule, 1, TaskAction::Backup, "").await?;
+    Task::query()
+        .filter(Task::id.eq(backup.id))
+        .update()
+        .keep(Some(2))
+        .await?;
+    let by_hand =
+        create!(Backup::factory() { server: &setup.server, created_at: Timestamp::now() - 48.hours() }).await?;
+    let own = create!(Backup::factory() {
+        server: &setup.server,
+        task_id: Some(backup.id),
+        created_at: Timestamp::now() - 24.hours(),
+    })
+    .await?;
+
+    // At the limit of 2, with the older one made by hand.
+    app::schedules::run(schedule.id, true).await?;
+
+    assert!(Backup::find(own.id).await?.is_none());
+    assert!(Backup::find(by_hand.id).await?.is_some());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_task_cant_keep_more_backups_than_the_server_can_have(app: Application) -> laravel::Result<()> {
+    let setup = setup().await?;
+    let schedule = create!(Schedule::factory() { server: &setup.server }).await?;
+    let add = async |body: serde_json::Value| {
+        app.post(url(&setup.server, &format!("/{}/tasks", schedule.id)))
+            .acting_as(&setup.owner)
+            .json(body)
+            .await
+    };
+
+    for keep in [0, 3] {
+        let refused = add(json!({ "action": "backup", "time_offset": 0, "keep": keep })).await;
+        assert_eq!(refused.status(), 422);
+        assert!(refused.json()["errors"]["keep"][0].is_string());
+    }
+    let added = add(json!({ "action": "backup", "time_offset": 0, "keep": 2 })).await;
+    assert_eq!(added.assert_status(201).json()["tasks"][0]["keep"], 2);
+    // It means nothing for other tasks.
+    let added = add(json!({ "action": "command", "payload": "say hi", "time_offset": 0, "keep": 2 })).await;
+    assert_eq!(added.assert_status(201).json()["tasks"][1]["keep"], json!(null));
+
+    Ok(())
+}

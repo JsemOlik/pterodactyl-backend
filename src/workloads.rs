@@ -25,6 +25,8 @@ pub enum Capability {
     Addons,
     /// Minecraft worlds.
     Worlds,
+    /// The panel can explain why it crashed.
+    Crashes,
 }
 
 #[derive(Clone, Copy, Serialize, ToSchema)]
@@ -103,7 +105,7 @@ impl Egg {
             EggKind::Game => {
                 caps.extend([Console, Files, Sftp, Startup, Databases]);
                 if self.features.iter().any(|f| f == "eula") {
-                    caps.extend([Players, Addons, Worlds]);
+                    caps.extend([Players, Addons, Worlds, Crashes]);
                 } else if self.features.iter().any(|f| f == ADDONS_FEATURE) {
                     caps.push(Addons);
                 }
