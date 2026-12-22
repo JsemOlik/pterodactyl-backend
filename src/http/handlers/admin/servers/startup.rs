@@ -6,7 +6,7 @@ use laravel::prelude::*;
 use utoipa::ToSchema;
 
 use super::{UpdatedServer, synced};
-use crate::models::{Egg, Server, ServerVariable};
+use crate::models::{Egg, Server, ServerModpack, ServerVariable};
 use crate::servers::save_variables;
 use crate::variable_rules::resolve_environment;
 
@@ -69,6 +69,7 @@ pub async fn update(mut server: Server, Valid(input): Valid<UpdateStartup>) -> l
         |_| true,
     )?;
 
+    let old_egg = server.egg_id;
     db::transaction(async |_| {
         update!(server {
             startup: &input.startup,
@@ -77,6 +78,13 @@ pub async fn update(mut server: Server, Valid(input): Valid<UpdateStartup>) -> l
             skip_scripts: input.skip_scripts,
         })
         .await?;
+        // The pack's start command and install script were for the old one.
+        if egg.id != old_egg {
+            ServerModpack::query()
+                .filter(ServerModpack::server_id.eq(server.id))
+                .delete()
+                .await?;
+        }
         save_variables(server.id, &values).await
     })
     .await?;

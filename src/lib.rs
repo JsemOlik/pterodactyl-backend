@@ -13,6 +13,7 @@ pub mod jobs;
 pub mod mail;
 pub mod minecraft;
 pub mod models;
+pub mod modpacks;
 pub mod openapi;
 pub mod passkeys;
 pub mod permissions;

@@ -11,8 +11,8 @@ use super::{
     PER_PAGE, Target, curseforge_key, fetch, missing, prepare, request,
 };
 
-const API: &str = "https://api.curseforge.com/v1";
-const SITE: &str = "CurseForge";
+pub(crate) const API: &str = "https://api.curseforge.com/v1";
+pub(crate) const SITE: &str = "CurseForge";
 const MINECRAFT: &str = "432";
 const BUKKIT_PLUGINS: &str = "5";
 const MODS: &str = "6";
@@ -30,8 +30,8 @@ fn loader_type(loader: AddonLoader) -> Option<&'static str> {
 }
 
 #[derive(Deserialize)]
-struct Answer<T> {
-    data: T,
+pub(crate) struct Answer<T> {
+    pub data: T,
     pagination: Option<Pagination>,
 }
 
@@ -99,12 +99,12 @@ impl From<Mod> for Addon {
     }
 }
 
-async fn keyed(url: &str) -> laravel::Result<PendingRequest> {
+pub(crate) async fn keyed(url: &str) -> laravel::Result<PendingRequest> {
     with_key(client::get(url)).await
 }
 
 /// The request with the admin's key.
-async fn with_key(request: PendingRequest) -> laravel::Result<PendingRequest> {
+pub(crate) async fn with_key(request: PendingRequest) -> laravel::Result<PendingRequest> {
     let key = curseforge_key().await?.ok_or_else(|| {
         laravel::abort_with(
             409,
@@ -152,12 +152,30 @@ pub async fn check_key(key: &str) -> laravel::Result<Option<String>> {
 }
 
 pub async fn search(target: &Target, query: &str, page: u64) -> laravel::Result<AddonPage> {
-    let index = (page - 1) * PER_PAGE;
     let class = match target.loader.folder() {
         AddonFolder::Mods => MODS,
         AddonFolder::Plugins => BUKKIT_PLUGINS,
     };
-    let mut params = vec![
+    let mut params = Vec::new();
+    if let Some(version) = &target.game_version {
+        params.push(("gameVersion", version.clone()));
+    }
+    if let Some(loader) = loader_type(target.loader) {
+        params.push(("modLoaderType", loader.to_owned()));
+    }
+
+    search_class(class, params, query, page).await
+}
+
+/// The projects of a class, which is what CurseForge calls its kinds of projects.
+pub(crate) async fn search_class(
+    class: &str,
+    mut params: Vec<(&'static str, String)>,
+    query: &str,
+    page: u64,
+) -> laravel::Result<AddonPage> {
+    let index = (page - 1) * PER_PAGE;
+    params.extend([
         ("gameId", MINECRAFT.to_owned()),
         ("classId", class.to_owned()),
         ("index", index.to_string()),
@@ -165,15 +183,9 @@ pub async fn search(target: &Target, query: &str, page: u64) -> laravel::Result<
         // By popularity.
         ("sortField", "2".to_owned()),
         ("sortOrder", "desc".to_owned()),
-    ];
+    ]);
     if !query.is_empty() {
         params.push(("searchFilter", query.to_owned()));
-    }
-    if let Some(version) = &target.game_version {
-        params.push(("gameVersion", version.clone()));
-    }
-    if let Some(loader) = loader_type(target.loader) {
-        params.push(("modLoaderType", loader.to_owned()));
     }
     let results: Answer<Vec<Mod>> = fetch(SITE, keyed(&format!("{API}/mods/search")).await?.query(params))
         .await?

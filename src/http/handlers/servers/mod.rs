@@ -27,6 +27,7 @@ pub mod databases;
 pub mod files;
 pub mod icon;
 pub mod image;
+pub mod modpacks;
 pub mod players;
 pub mod power;
 pub mod reinstall;

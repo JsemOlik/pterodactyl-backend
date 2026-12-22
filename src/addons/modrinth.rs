@@ -31,23 +31,6 @@ fn loaders(loader: AddonLoader) -> &'static [&'static str] {
 }
 
 pub async fn search(target: &Target, query: &str, page: u64) -> laravel::Result<AddonPage> {
-    #[derive(Deserialize)]
-    struct Results {
-        hits: Vec<Hit>,
-        total_hits: u64,
-    }
-    #[derive(Deserialize)]
-    struct Hit {
-        project_id: String,
-        slug: Option<String>,
-        title: String,
-        description: String,
-        author: Option<String>,
-        icon_url: Option<String>,
-        downloads: u64,
-        date_modified: Option<Timestamp>,
-    }
-
     let mut facets = vec![
         loaders(target.loader)
             .iter()
@@ -67,12 +50,35 @@ pub async fn search(target: &Target, query: &str, page: u64) -> laravel::Result<
     if let Some(version) = &target.game_version {
         facets.push(vec![format!("versions:{version}")]);
     }
+
+    search_by(&facets, query, page).await
+}
+
+/// The projects that match one of each list of facets.
+pub(crate) async fn search_by(facets: &[Vec<String>], query: &str, page: u64) -> laravel::Result<AddonPage> {
+    #[derive(Deserialize)]
+    struct Results {
+        hits: Vec<Hit>,
+        total_hits: u64,
+    }
+    #[derive(Deserialize)]
+    struct Hit {
+        project_id: String,
+        slug: Option<String>,
+        title: String,
+        description: String,
+        author: Option<String>,
+        icon_url: Option<String>,
+        downloads: u64,
+        date_modified: Option<Timestamp>,
+    }
+
     let offset = (page - 1) * PER_PAGE;
     let results: Results = fetch(
         SITE,
         request(&format!("{API}/search")).query([
             ("query", query.to_owned()),
-            ("facets", serde_json::to_string(&facets)?),
+            ("facets", serde_json::to_string(facets)?),
             (
                 "index",
                 if query.is_empty() { "downloads" } else { "relevance" }.to_owned(),
