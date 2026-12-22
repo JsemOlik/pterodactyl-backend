@@ -78,6 +78,10 @@ async fn a_crash_is_emailed_once(app: Application) -> laravel::Result<()> {
         emails[0].mailable().mail.url,
         format!("http://localhost:3000/server/{}", server.short_id)
     );
+    let html = emails[0].html().unwrap();
+    for text in ["probably crashed", "Open console", "http://localhost:3000/account"] {
+        assert!(html.contains(text), "{text} isn't in {html}");
+    }
 
     // Started again and crashing over and over: quiet for an hour, then once more. Wings starts it again within the
     // minute, so only the uptime shows it.
