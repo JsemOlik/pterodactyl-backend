@@ -8,6 +8,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 
 use crate::activity::Activity;
+use crate::alerts;
 use crate::backups::{self, NewBackup, Started};
 use crate::config::backups::Backups;
 use crate::jobs::RunScheduleTask;
@@ -131,12 +132,34 @@ pub async fn perform(task: &Task, server: &Server, node: &Node, config: &Config)
         return Err(laravel::abort(403));
     }
     match task.action {
-        TaskAction::Command => wings::send_command(node, server, &task.payload)
-            .await
-            .map_err(|error| wings::error(node, server, error)),
-        TaskAction::Power => wings::power(node, server, task.payload.trim())
-            .await
-            .map_err(|error| wings::error(node, server, error)),
+        TaskAction::Command => {
+            wings::send_command(node, server, &task.payload)
+                .await
+                .map_err(|error| wings::error(node, server, error))?;
+            // The only commands worth a line in the log, so it's clear why the server stopped.
+            if alerts::stops(&task.payload) {
+                Activity::system("server:console.command")
+                    .subject(server)
+                    .property("command", task.payload.trim())
+                    .log()
+                    .await?;
+            }
+            Ok(())
+        }
+        TaskAction::Power => {
+            let action = task.payload.trim();
+            wings::power(node, server, action)
+                .await
+                .map_err(|error| wings::error(node, server, error))?;
+            let event = match action {
+                "start" => "server:power.start",
+                "stop" => "server:power.stop",
+                "restart" => "server:power.restart",
+                _ => "server:power.kill",
+            };
+            Activity::system(event).subject(server).log().await?;
+            Ok(())
+        }
         TaskAction::Backup => {
             let Started { backup, rotated } = backups::start(
                 config.section::<Backups>(),

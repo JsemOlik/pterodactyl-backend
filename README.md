@@ -60,6 +60,15 @@ Under Integrations, admins save a CurseForge API key, which is checked with Curs
 
 The scheduler records what every running server uses each minute, asking each node once. Minutes are kept for 48 hours and 15-minute averages for 31 days, which is what the 1h to 30d graphs show. Without the scheduler running (`schedule:work`, or `schedule:run` from cron) they stay empty.
 
+## Alert emails
+
+The scheduler's check every minute also looks for trouble, and a queue worker sends the emails. Each user picks theirs under Account; everything is on to begin with.
+
+- **A server stopped or restarted by itself:** to its owner, at most once an hour. Wings doesn't report crashes, so the panel goes by servers that went down with nothing in the activity log that explains it. That's known two minutes later, since Wings sends its log once a minute. Someone typing `/stop` in the game looks the same as a crash.
+- **A server used 90% of its disk limit:** to its owner, and again only after it went below 80%.
+- **A backup failed:** to the server's owner, including scheduled ones that couldn't start.
+- **A node hasn't answered for three minutes, or is back:** to root admins. Nodes in maintenance are left out.
+
 ## Searching files
 
 Wings has no search, so the panel walks a server's folders itself, a few at a time. A search stops at 20 seconds, 200 matches, 3,000 folders or 1,000 files read, and says so. Looking inside files takes settings and other text files up to 1 MiB, and leaves out folders only software writes to, like `libraries` and `playerdata`. Those searches are in the activity log.

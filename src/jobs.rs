@@ -5,8 +5,8 @@ use laravel::prelude::*;
 use laravel::queue::{Queueable, job};
 use laravel::str::Uuid;
 
-use crate::models::{Node, Schedule, Server, Task};
-use crate::{schedules, wings};
+use crate::models::{Node, Schedule, Server, Task, TaskAction};
+use crate::{alerts, schedules, wings};
 
 /// Has Wings drop a user's open websockets and SFTP sessions on a server, after their access to it changed.
 /// Retries for a while in case the node is briefly unreachable.
@@ -57,7 +57,14 @@ impl RunScheduleTask {
         }
         let node = Node::find_or_fail(server.node_id).await?;
 
-        if let Err(error) = schedules::perform(&task, &server, &node, &laravel::config()).await
+        let performed = schedules::perform(&task, &server, &node, &laravel::config()).await;
+        if performed.is_err()
+            && task.action == TaskAction::Backup
+            && let Err(error) = alerts::backup_failed(&server, None).await
+        {
+            tracing::warn!(task = task.id, ?error, "couldn't email about a failed backup");
+        }
+        if let Err(error) = performed
             && !task.continue_on_failure
         {
             tracing::warn!(

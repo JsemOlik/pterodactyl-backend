@@ -10,6 +10,7 @@ use laravel::time::Timestamp;
 use laravel::validation::{ValidRequest, invalid};
 
 use crate::activity::Activity;
+use crate::alerts;
 use crate::config::backups::Backups;
 use crate::models::{Backup, BackupDisk, Node, Server, ServerStatus};
 use crate::s3::{self, Bucket, UploadedPart};
@@ -87,6 +88,10 @@ pub async fn store(
     .property("name", &backup.name)
     .log()
     .await?;
+
+    if !successful && let Err(error) = alerts::backup_failed(&server, Some(&backup.name)).await {
+        tracing::warn!(backup = backup.id, ?error, "couldn't email about a failed backup");
+    }
 
     // Wings logs the refusal, so whoever reads its log sees why the upload was thrown away.
     finished.map_err(s3::error)?;

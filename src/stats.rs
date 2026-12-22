@@ -5,12 +5,12 @@ use std::collections::HashMap;
 
 use laravel::db;
 use laravel::prelude::*;
-use laravel::str::Uuid;
 use laravel::stream::{self, StreamExt};
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::alerts;
 use crate::minecraft;
 use crate::models::{Node, Server};
 use crate::wings::{self, ServerDetails};
@@ -118,18 +118,17 @@ struct Totals {
 /// Records what every running server is using. Called every minute by the scheduler.
 pub async fn record() -> laravel::Result<()> {
     let nodes = Node::query().get().await?;
-    let reports: Vec<(Node, HashMap<Uuid, ServerDetails>)> = stream::iter(nodes)
+    let reports: Vec<alerts::Report> = stream::iter(nodes)
         .map(|node| async move {
             match wings::all_server_details(&node).await {
-                Ok(servers) => Some((node, servers)),
+                Ok(servers) => (node, Some(servers)),
                 Err(error) => {
                     tracing::debug!(node = node.id, %error, "couldn't get the node's server stats from Wings");
-                    None
+                    (node, None)
                 }
             }
         })
         .buffer_unordered(NODES_AT_ONCE)
-        .filter_map(|report| async { report })
         .collect()
         .await;
 
@@ -137,8 +136,14 @@ pub async fn record() -> laravel::Result<()> {
     let now = laravel::now().timestamp().as_second();
     let at = Timestamp::from_second(now - now.rem_euclid(i64::from(MINUTE)))?;
 
+    // The graphs don't depend on the emails.
+    if let Err(error) = alerts::watch(&reports, at).await {
+        tracing::error!(?error, "couldn't check the servers and nodes for problems");
+    }
+
     let mut running = Vec::new();
     for (node, details) in reports {
+        let Some(details) = details else { continue };
         let servers = Server::query()
             .filter(Server::node_id.eq(node.id))
             .with((Server::egg, Server::allocation))
