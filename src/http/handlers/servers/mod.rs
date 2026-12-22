@@ -23,6 +23,7 @@ pub mod allocations;
 pub mod backups;
 pub mod command;
 pub mod connection;
+pub mod crash;
 pub mod databases;
 pub mod files;
 pub mod icon;

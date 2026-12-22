@@ -103,6 +103,7 @@ use crate::http::handlers;
         handlers::servers::players::lists::show,
         handlers::servers::players::actions::store,
         handlers::servers::stats::show,
+        handlers::servers::crash::show,
         handlers::servers::worlds::index,
         handlers::servers::worlds::store,
         handlers::servers::worlds::destroy,

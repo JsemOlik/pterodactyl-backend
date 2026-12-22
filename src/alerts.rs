@@ -2,6 +2,7 @@
 //! doesn't answer. Also about updates, for those who want it. Each user picks which ones they get. Server emails go to the owner, node emails to root admins.
 
 use std::collections::{HashMap, HashSet};
+use std::time::Duration;
 
 use laravel::db::{self, Json};
 use laravel::prelude::*;
@@ -12,9 +13,11 @@ use utoipa::ToSchema;
 
 use crate::activity::Subject;
 use crate::config::frontend::frontend_url;
+use crate::crashes::{self, Crash, CrashKind};
 use crate::mail::{self, AlertEmail};
 use crate::models::{ActivityLog, ActivityLogSubject, Node, Server, ServerTransfer, User};
 use crate::wings::ServerDetails;
+use crate::workloads::Capability;
 
 /// Wings sends what people did in the console once a minute, so whether a server was asked to stop is only known
 /// some time after it has.
@@ -26,6 +29,8 @@ const QUIET_FOR: i64 = 60 * 60;
 /// Anything older than this says nothing about what happened in between.
 const STILL_FRESH: i64 = 3 * 60;
 const NODE_GONE_AFTER: i64 = 3 * 60;
+/// How long reading a crash report may hold up the check of the other servers.
+const CAUSE_PATIENCE: Duration = Duration::from_secs(15);
 
 /// Percent of a server's disk limit. It has to go below the second one before there's another email.
 const DISK_FULL: i64 = 90;
@@ -143,7 +148,7 @@ pub async fn watch(reports: &[Report], at: Timestamp) -> laravel::Result<()> {
         let Some(details) = details else { continue };
         let servers = Server::query()
             .filter(Server::node_id.eq(node.id))
-            .with(Server::owner)
+            .with((Server::owner, Server::egg))
             .get()
             .await?;
         for server in servers {
@@ -152,6 +157,7 @@ pub async fn watch(reports: &[Report], at: Timestamp) -> laravel::Result<()> {
             };
             watches.push(
                 watch_server(
+                    node,
                     &server,
                     details,
                     previous.remove(&server.id),
@@ -179,6 +185,7 @@ pub async fn watch(reports: &[Report], at: Timestamp) -> laravel::Result<()> {
 }
 
 async fn watch_server(
+    node: &Node,
     server: &Server,
     details: &ServerDetails,
     previous: Option<ServerWatch>,
@@ -208,7 +215,8 @@ async fn watch_server(
         stopped_at = None;
         let quiet = alerted_at.is_some_and(|alerted| seconds_between(alerted, at) < QUIET_FOR);
         if settings.server_stopped && !quiet && !was_asked(server, stopped).await? {
-            send(&server.owner, server_stopped(server, running)?).await;
+            let cause = crash_cause(node, server, running, stopped).await;
+            send(&server.owner, server_stopped(server, running, cause)?).await;
             alerted_at = Some(at);
         }
     }
@@ -229,6 +237,24 @@ async fn watch_server(
         alerted_at,
         disk_full,
     })
+}
+
+/// Why the server stopped, for one whose crashes the panel can read. The email goes out without it if that fails.
+async fn crash_cause(node: &Node, server: &Server, running: bool, stopped: Timestamp) -> Option<Crash> {
+    if !server.capabilities().contains(&Capability::Crashes) {
+        return None;
+    }
+    // The report is written before it stops, and noticed up to a few minutes after.
+    let since = stopped - STILL_FRESH.seconds();
+    let diagnosis = crashes::diagnose(node, server, running, since, Some(stopped));
+    match tokio::time::timeout(CAUSE_PATIENCE, diagnosis).await {
+        Ok(Ok(crash)) => crash.filter(|crash| crash.kind != CrashKind::Unknown),
+        Ok(Err(error)) => {
+            tracing::debug!(server = server.id, %error, "couldn't read why the server crashed");
+            None
+        }
+        Err(_) => None,
+    }
 }
 
 fn seconds_between(from: Timestamp, to: Timestamp) -> i64 {
@@ -400,7 +426,7 @@ pub async fn updates_found(owner: &User, servers: &[(String, Vec<String>)]) -> l
     Ok(())
 }
 
-fn server_stopped(server: &Server, running: bool) -> laravel::Result<AlertEmail> {
+fn server_stopped(server: &Server, running: bool, cause: Option<Crash>) -> laravel::Result<AlertEmail> {
     let (subject, line) = if running {
         (
             format!("{} restarted by itself", server.name),
@@ -419,12 +445,21 @@ fn server_stopped(server: &Server, running: bool) -> laravel::Result<AlertEmail>
         )
     };
 
-    Ok(AlertEmail {
-        subject,
-        lines: vec![
+    let lines = match cause {
+        Some(cause) => vec![
+            line,
+            format!("{} {}", cause.summary, cause.advice),
+            "You won't get another email about this for an hour.".to_owned(),
+        ],
+        None => vec![
             line,
             "The end of its log usually says why. You won't get another email about this for an hour.".to_owned(),
         ],
+    };
+
+    Ok(AlertEmail {
+        subject,
+        lines,
         button: "Open console".to_owned(),
         url: server_url(server, "")?,
         settings_url: settings_url()?,
