@@ -11,7 +11,7 @@ use super::servers::environment;
 use super::users::ShowQuery;
 use crate::http::fractal::{Fractal, may_write, transformers, write_include};
 use crate::http::guards::ApplicationCaller;
-use crate::models::{Egg, EggVariable, Resource, Server, ServerVariable};
+use crate::models::{Egg, EggVariable, Resource, Server, ServerModpack, ServerVariable};
 use crate::servers;
 use crate::variable_rules::resolve_environment;
 
@@ -67,6 +67,7 @@ pub async fn update(
         |_| true,
     )?;
 
+    let old_egg = server.egg_id;
     db::transaction(async |_| {
         update!(server {
             egg_id: egg.id,
@@ -79,6 +80,13 @@ pub async fn update(
             skip_scripts: input.skip_scripts.present().copied().unwrap_or(false),
         })
         .await?;
+        // The pack's start command and install script were for the old one.
+        if egg.id != old_egg {
+            ServerModpack::query()
+                .filter(ServerModpack::server_id.eq(server.id))
+                .delete()
+                .await?;
+        }
         servers::save_variables(server.id, &values).await
     })
     .await?;

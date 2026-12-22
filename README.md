@@ -60,6 +60,16 @@ Under Integrations, admins save a CurseForge API key, which is checked with Curs
 
 The scheduler records what every running server uses each minute, asking each node once. Minutes are kept for 48 hours and 15-minute averages for 31 days, which is what the 1h to 30d graphs show. Without the scheduler running (`schedule:work`, or `schedule:run` from cron) they stay empty.
 
+## Modpacks
+
+Servers with the `eula` feature can run modpacks from Modrinth, CurseForge (needs the API key) and Feed the Beast. Packs come with start scripts and installers of their own, all different, and none of them are used. The panel works out what a version is made of (its files, Minecraft version, loader and Java version) and writes one kind of install script for all of them, which Wings runs like any egg's.
+
+- The script runs in `eclipse-temurin:<java>-jdk`, and the server then in `ghcr.io/pterodactyl/yolks:java_<java>`. Nodes download both the first time.
+- Everything is downloaded and checked in `.modpack-install` first, so a failure leaves the server as it was. The output is in `modpack-install.log` on the server. Wings always reports an install as successful, so the script writes `.modpack` at the end, which is how the panel knows.
+- The world stays, unless whoever installs the pack asks to delete everything. That only happens the first time: reinstalling later installs the pack again and keeps the world.
+- Files made for players only are left out. On CurseForge, a pack's server files are used when they have the mods in them. Mods whose author only allows downloads from CurseForge itself are listed for the user to add by hand.
+- Taking the pack off gives back the egg's startup command, image and install script. So does changing the egg.
+
 ## Alert emails
 
 The scheduler's check every minute also looks for trouble, and a queue worker sends the emails. Each user picks theirs under Account; everything is on to begin with.

@@ -156,6 +156,17 @@ pub fn routes(route: &mut Router) {
                 route.get("/{provider}/{project}/versions", servers::addons::versions::index);
             });
 
+            route.get("/servers/{server}/modpacks", servers::modpacks::index);
+            route.get(
+                "/servers/{server}/modpacks/{provider}/{project}/versions",
+                servers::modpacks::versions::index,
+            );
+            route.get("/servers/{server}/modpack", servers::modpacks::installed::show);
+            route
+                .post("/servers/{server}/modpack", servers::modpacks::installed::store)
+                .middleware(Throttle::per(10, 10.minutes()).bucket("modpack-install"));
+            route.delete("/servers/{server}/modpack", servers::modpacks::installed::destroy);
+
             route.prefix("/servers/{server}/files").group(|route| {
                 route.get("/list", servers::files::index);
                 route

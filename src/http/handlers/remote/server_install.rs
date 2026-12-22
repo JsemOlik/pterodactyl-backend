@@ -5,7 +5,8 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use super::servers::find_on_node;
-use crate::models::{Egg, Node, ServerStatus};
+use crate::models::{Egg, Node, ServerModpack, ServerStatus};
+use crate::modpacks::script::Keep;
 
 /// The container and script that install a server.
 #[derive(Serialize)]
@@ -21,6 +22,13 @@ pub async fn show(
     Params(uuid): Params<String>,
 ) -> laravel::Result<Json<InstallScript>> {
     let server = find_on_node(&node, &uuid).await?;
+    if let Some(modpack) = ServerModpack::first_where(ServerModpack::server_id.eq(server.id)).await? {
+        return Ok(Json(InstallScript {
+            script: Some(modpack.keep.apply(&modpack.script)),
+            container_image: modpack.container,
+            entrypoint: "bash".to_owned(),
+        }));
+    }
     let egg = Egg::find_or_fail(server.egg_id).await?;
 
     Ok(Json(InstallScript {
@@ -63,6 +71,13 @@ pub async fn store(
         installed_at: Some(Timestamp::now()),
     })
     .await?;
+    if result.successful {
+        ServerModpack::query()
+            .filter(ServerModpack::server_id.eq(server.id))
+            .update()
+            .keep(Keep::Pack)
+            .await?;
+    }
 
     Ok(NoContent)
 }

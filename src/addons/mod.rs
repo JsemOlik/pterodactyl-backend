@@ -1,10 +1,10 @@
 //! Plugins and mods for Minecraft servers, from the sites that publish them. Each site has a module that turns its API
 //! into the types here, and the panel never installs from anywhere but the site's own file host.
 
-mod curseforge;
+pub(crate) mod curseforge;
 pub mod detect;
 mod hangar;
-mod modrinth;
+pub(crate) mod modrinth;
 mod spigot;
 
 use laravel::cache;
@@ -20,8 +20,10 @@ use crate::settings::Settings;
 
 pub const PER_PAGE: u64 = 20;
 
+pub(crate) const USER_AGENT: &str = concat!("pterodactyl-panel/", env!("CARGO_PKG_VERSION"));
+
 /// How many versions of a project are offered.
-const MAX_VERSIONS: usize = 50;
+pub(crate) const MAX_VERSIONS: usize = 50;
 
 /// A site that publishes plugins or mods.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum, ToSchema)]
@@ -83,6 +85,22 @@ impl AddonLoader {
         Self::Waterfall,
         Self::Bungeecord,
     ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Paper => "Paper",
+            Self::Purpur => "Purpur",
+            Self::Folia => "Folia",
+            Self::Spigot => "Spigot",
+            Self::Velocity => "Velocity",
+            Self::Waterfall => "Waterfall",
+            Self::Bungeecord => "BungeeCord",
+            Self::Fabric => "Fabric",
+            Self::Quilt => "Quilt",
+            Self::Forge => "Forge",
+            Self::Neoforge => "NeoForge",
+        }
+    }
 
     pub fn folder(self) -> AddonFolder {
         match self {
@@ -322,7 +340,7 @@ pub fn is_jar_name(name: &str) -> bool {
         && !name.chars().any(char::is_control)
 }
 
-fn cache_key(parts: &impl Serialize) -> laravel::Result<String> {
+pub(crate) fn cache_key(parts: &impl Serialize) -> laravel::Result<String> {
     Ok(format!(
         "addons:{}",
         hex::encode(Sha256::digest(serde_json::to_vec(parts)?))
@@ -330,19 +348,19 @@ fn cache_key(parts: &impl Serialize) -> laravel::Result<String> {
 }
 
 /// A `GET` request to a provider's API.
-fn request(url: &str) -> PendingRequest {
+pub(crate) fn request(url: &str) -> PendingRequest {
     prepare(client::get(url))
 }
 
 fn prepare(request: PendingRequest) -> PendingRequest {
     request
         .accept_json()
-        .header("user-agent", concat!("pterodactyl-panel/", env!("CARGO_PKG_VERSION")))
+        .header("user-agent", USER_AGENT)
         .timeout(10.seconds())
 }
 
 /// Sends the request and reads the answer. `None` when the provider has no such thing.
-async fn fetch<T: DeserializeOwned>(site: &str, request: PendingRequest) -> laravel::Result<Option<T>> {
+pub(crate) async fn fetch<T: DeserializeOwned>(site: &str, request: PendingRequest) -> laravel::Result<Option<T>> {
     let response = request.await.map_err(|error| {
         tracing::warn!(site, %error, "couldn't reach an add-on site");
         laravel::abort_with(502, format!("Couldn't reach {site}. Try again in a moment."))
@@ -371,7 +389,7 @@ async fn fetch<T: DeserializeOwned>(site: &str, request: PendingRequest) -> lara
     })
 }
 
-fn missing() -> laravel::Error {
+pub(crate) fn missing() -> laravel::Error {
     laravel::abort_with(404, "That project isn't on the site any more.")
 }
 

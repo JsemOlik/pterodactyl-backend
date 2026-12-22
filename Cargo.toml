@@ -10,6 +10,7 @@ publish = false
 name = "app"
 
 [dependencies]
+flate2 = "1"
 hex = "0.4.3"
 hmac = "0.13"
 cronexpr = "1.7"
