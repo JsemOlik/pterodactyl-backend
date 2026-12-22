@@ -194,7 +194,7 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
                     } else {
                         format!("Some mods are missing what they need: {}.", needs.join("; "))
                     },
-                    "Install what's missing from the Addons page, or remove the mod that needs it.".to_owned(),
+                    "Install what's missing from the Plugins & mods page, or remove the mod that needs it.".to_owned(),
                 )
             },
         ),
@@ -430,7 +430,12 @@ pub fn recognise(text: &str) -> Option<Cause> {
             kind: rule.kind,
             summary,
             advice,
-            evidence: line_around(text, found.get(0)?.start()),
+            // A crash report's description only names the kind of crash, and the error below it says more.
+            evidence: if found[0].starts_with("Description:") {
+                error(text)
+            } else {
+                line_around(text, found.get(0)?.start())
+            },
         })
     });
 

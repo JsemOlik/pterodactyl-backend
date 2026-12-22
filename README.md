@@ -60,6 +60,12 @@ Under Integrations, admins save a CurseForge API key, which is checked with Curs
 
 The scheduler records what every running server uses each minute, asking each node once. Minutes are kept for 48 hours and 15-minute averages for 31 days, which is what the 1h to 30d graphs show. Without the scheduler running (`schedule:work`, or `schedule:run` from cron) they stay empty.
 
+Each node's total is recorded at the same time, in `node_stats`, for the graphs on its page in the admin area. Wings only reports its servers, so what else runs on the machine isn't in there.
+
+## Automatic backups
+
+A schedule's backup task can keep a number of backups. When Wings reports a new one as finished, a queue worker deletes the oldest ones that task made until that many are left. Locked backups, ones made by hand and ones another task made stay. A failed backup deletes nothing. At the server's own backup limit the oldest unlocked backups make room as before, the task's own ones first.
+
 ## Modpacks
 
 Servers with the `eula` feature can run modpacks from Modrinth, CurseForge (needs the API key) and Feed the Beast. Packs come with start scripts and installers of their own, all different, and none of them are used. The panel works out what a version is made of (its files, Minecraft version, loader and Java version) and writes one kind of install script for all of them, which Wings runs like any egg's.
@@ -78,6 +84,12 @@ The scheduler's check every minute also looks for trouble, and a queue worker se
 - **A server used 90% of its disk limit:** to its owner, and again only after it went below 80%.
 - **A backup failed:** to the server's owner, including scheduled ones that couldn't start.
 - **A node hasn't answered for three minutes, or is back:** to root admins. Nodes in maintenance are left out.
+
+## Crashes
+
+For Minecraft servers (eggs with the `eula` feature), the panel says in plain words why the server crashed, on its page and in the email about it. It reads the newest crash report, or `logs/latest.log` and the last lines of the console when there's none, and looks for problems it knows, like a wrong Java version, too little memory, a missing mod or a port that's in use. They're listed in `src/crashes/causes.rs`. It shows crashes of the last 24 hours to anyone who can read the server's files.
+
+A log that just ends says nothing by itself. It's only called a memory problem when the panel knows that nobody stopped the server, which is when it sends the email.
 
 ## Searching files
 

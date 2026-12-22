@@ -58,7 +58,12 @@ pub(super) async fn record(reports: &[Report], at: Timestamp) -> laravel::Result
             Some(Sample {
                 node_id: node.id,
                 at,
-                cpu: running.clone().map(|server| server.utilization.cpu_absolute).sum(),
+                // Adding up nothing gives -0.
+                cpu: running
+                    .clone()
+                    .map(|server| server.utilization.cpu_absolute)
+                    .sum::<f64>()
+                    + 0.0,
                 memory: running
                     .clone()
                     .map(|server| signed(server.utilization.memory_bytes))

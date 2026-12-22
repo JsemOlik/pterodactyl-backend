@@ -190,9 +190,7 @@ async fn read(node: &Node, server: &Server, path: &str) -> Result<Option<String>
 
 /// When the panel last emailed that the server stopped by itself after `since`. It only does that when it's sure.
 pub async fn last_unasked(server: &Server, since: Timestamp) -> laravel::Result<Option<Timestamp>> {
-    Ok(
-        db::query!("SELECT alerted_at FROM server_watches WHERE server_id = {server.id} AND alerted_at >= {since}")
-            .scalar::<Timestamp>()
-            .await?,
-    )
+    db::query!("SELECT alerted_at FROM server_watches WHERE server_id = {server.id} AND alerted_at >= {since}")
+        .scalar::<Timestamp>()
+        .await
 }
