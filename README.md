@@ -60,6 +60,14 @@ Under Integrations, admins save a CurseForge API key, which is checked with Curs
 
 The scheduler records what every running server uses each minute, asking each node once. Minutes are kept for 48 hours and 15-minute averages for 31 days, which is what the 1h to 30d graphs show. Without the scheduler running (`schedule:work`, or `schedule:run` from cron) they stay empty.
 
+## Searching files
+
+Wings has no search, so the panel walks a server's folders itself, a few at a time. A search stops at 20 seconds, 200 matches, 3,000 folders or 1,000 files read, and says so. Looking inside files takes settings and other text files up to 1 MiB, and leaves out folders only software writes to, like `libraries` and `playerdata`. Those searches are in the activity log.
+
+## Players
+
+Minecraft servers (eggs with the `eula` feature) have a page to kick, ban, op and whitelist players, for anyone with `control.console`. The panel types the game's own commands into the console, so the server has to be running. The lists are read from the game's files (`whitelist.json`, `ops.json`, `banned-players.json`), so bans kept by a plugin don't show. Who's online comes from the server list ping, which names at most 12 players.
+
 ## Plugins and mods
 
 Minecraft servers have a page that searches Modrinth, Hangar, SpigotMC (through Spiget) and, once an admin adds a key, CurseForge, and installs what's found into `plugins` or `mods`. The panel reads the server's software and Minecraft version from its files. Wings does the downloading, and only from the sites' own download hosts. What the panel installed is kept in `server_addons`, so it can offer updates.

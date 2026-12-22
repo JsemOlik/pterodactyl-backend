@@ -1,5 +1,7 @@
-use app::models::{Allocation, Egg, Node, Server, User};
+use app::models::{ActivityLog, Allocation, Egg, Node, Server, Subuser, User};
+use app::permissions::Permission;
 use laravel::db::Json;
+use laravel::http::client;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -124,6 +126,189 @@ async fn only_minecraft_servers_have_players(app: Application) -> laravel::Resul
 
     app.get(url(&server)).acting_as(&owner).await.assert_not_found();
     app.get(url(&server)).acting_as(&stranger).await.assert_not_found();
+
+    Ok(())
+}
+
+/// Wings with these files in the server's root.
+fn fake_files(files: &'static [(&'static str, &'static str)]) -> client::HttpFake {
+    let entries: Vec<_> = files
+        .iter()
+        .map(|(name, _)| {
+            json!({
+                "name": name, "created": "", "modified": "", "mode": "-rw-r--r--", "mode_bits": "644", "size": 1,
+                "directory": false, "file": true, "symlink": false, "mime": "text/plain",
+            })
+        })
+        .collect();
+    client::fake()
+        .with("*/files/list-directory*", json!(entries))
+        .with("*/files/contents*", |request: &client::Request| {
+            let contents = files
+                .iter()
+                .find(|(name, _)| {
+                    request.url().ends_with(&format!("%2F{name}")) || request.url().ends_with(&format!("/{name}"))
+                })
+                .map(|(_, contents)| *contents);
+            client::response().body(contents.unwrap_or_default())
+        })
+        .with("*/commands", 204)
+}
+
+#[laravel::test]
+async fn the_games_lists_are_read_from_its_files(app: Application) -> laravel::Result<()> {
+    let port = fake_minecraft(json!({
+        "players": { "max": 20, "online": 4, "sample": [
+            { "name": "steve", "id": "00000000-0000-0000-0000-000000000001" },
+            { "name": "Alex", "id": "00000000-0000-0000-0000-000000000002" },
+            { "name": "Anonymous Player", "id": "00000000-0000-0000-0000-000000000000" },
+        ] },
+    }))
+    .await;
+    let (owner, server) = server_on(port, &["eula"]).await?;
+    let _http = fake_files(&[
+        ("server.properties", "motd=white-list=false\nwhite-list=true\n"),
+        (
+            "whitelist.json",
+            r#"[{"uuid":"069a79f4-44e9-4726-a5be-fca90e38aaf5","name":"Notch"}]"#,
+        ),
+        (
+            "ops.json",
+            r#"[{"uuid":"069a79f4-44e9-4726-a5be-fca90e38aaf5","name":"Notch","level":4,"bypassesPlayerLimit":false},{"broken":1}]"#,
+        ),
+        (
+            "banned-players.json",
+            r#"[{"uuid":"069a79f4-44e9-4726-a5be-fca90e38aaf6","name":"Griefer","created":"2026-12-20 10:00:00 +0000","source":"Server","expires":"forever","reason":"No"}]"#,
+        ),
+        ("usercache.json", "not finished ["),
+    ]);
+
+    let lists = app
+        .get(format!("{}/lists", url(&server)))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .json();
+
+    assert_eq!(
+        lists["online"],
+        json!({ "online": 4, "max": 20, "names": ["Alex", "steve"] })
+    );
+    assert_eq!(lists["whitelist_enabled"], true);
+    assert_eq!(lists["whitelist"][0]["name"], "Notch");
+    assert_eq!(lists["operators"].as_array().unwrap().len(), 1);
+    assert_eq!(lists["operators"][0]["level"], 4);
+    assert_eq!(lists["banned"][0]["reason"], "No");
+    assert_eq!(lists["known"], json!([]));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_new_or_stopped_server_has_empty_lists(app: Application) -> laravel::Result<()> {
+    let port = TcpListener::bind("127.0.0.1:0").await?.local_addr()?.port();
+    let (owner, server) = server_on(port, &["eula"]).await?;
+    let http = fake_files(&[]);
+
+    app.get(format!("{}/lists", url(&server)))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_json(json!({
+            "online": null, "whitelist_enabled": false,
+            "whitelist": [], "operators": [], "banned": [], "known": [],
+        }));
+    http.assert_sent_count(1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn players_are_managed_through_the_console(app: Application) -> laravel::Result<()> {
+    let (owner, server) = server_on(25565, &["eula"]).await?;
+    let http = fake_files(&[]);
+    let act = async |user: &User, body: serde_json::Value| {
+        app.post(format!("{}/actions", url(&server)))
+            .acting_as(user)
+            .json(body)
+            .await
+    };
+
+    for (body, command) in [
+        (json!({ "action": "kick", "player": "Steve" }), "kick Steve"),
+        (
+            json!({ "action": "ban", "player": " Steve ", "reason": "Too\nop Steve\r loud " }),
+            "ban Steve Too op Steve loud",
+        ),
+        (
+            json!({ "action": "unban", "player": "Steve", "reason": "ignored" }),
+            "pardon Steve",
+        ),
+        (
+            json!({ "action": "whitelist_add", "player": ".Bedrock" }),
+            "whitelist add .Bedrock",
+        ),
+        (json!({ "action": "whitelist_on", "player": "ignored" }), "whitelist on"),
+    ] {
+        act(&owner, body).await.assert_no_content();
+        http.assert_sent(|request| {
+            request.url().ends_with("/commands") && request.data()["commands"] == json!([command])
+        });
+    }
+    let logged = ActivityLog::query().order_by(ActivityLog::id).get().await?;
+    assert_eq!(logged[1].event, "server:player.ban");
+    assert_eq!(
+        logged[1].properties,
+        json!({ "player": "Steve", "reason": "Too op Steve loud" })
+    );
+    assert_eq!(logged[4].properties, json!({}));
+
+    for player in [json!(null), json!("@a"), json!("Steve\nstop"), json!("two words")] {
+        act(&owner, json!({ "action": "op", "player": player }))
+            .await
+            .assert_unprocessable();
+    }
+
+    // It's the console, so it takes the console's permission.
+    let helper = User::factory().create().await?;
+    create!(Subuser {
+        user_id: helper.id,
+        server_id: server.id,
+        permissions: Json(vec![Permission::FileRead]),
+    })
+    .await?;
+    act(&helper, json!({ "action": "op", "player": "Steve" }))
+        .await
+        .assert_forbidden();
+    app.get(format!("{}/lists", url(&server)))
+        .acting_as(&helper)
+        .await
+        .assert_forbidden();
+    http.assert_sent_count(5);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_stopped_server_takes_no_commands(app: Application) -> laravel::Result<()> {
+    let (owner, server) = server_on(25565, &["eula"]).await?;
+
+    for (status, message) in [
+        (502, "The server has to be running to take commands."),
+        // What Wings answers for a server that was never started.
+        (500, "Wings couldn't run the command. Check that the server is running."),
+    ] {
+        let _http = client::fake().with("*/commands", status);
+        let refused = app
+            .post(format!("{}/actions", url(&server)))
+            .acting_as(&owner)
+            .json(json!({ "action": "op", "player": "Steve" }))
+            .await
+            .assert_status(502)
+            .json();
+        assert_eq!(refused["message"], message);
+    }
+    assert_eq!(ActivityLog::query().get().await?.len(), 0);
 
     Ok(())
 }

@@ -59,6 +59,8 @@ pub fn routes(route: &mut Router) {
             route.post("/servers/{server}/connection/password", servers::connection::reveal);
             route.put("/servers/{server}/connection/password", servers::connection::update);
             route.get("/servers/{server}/players", servers::players::show);
+            route.get("/servers/{server}/players/lists", servers::players::lists::show);
+            route.post("/servers/{server}/players/actions", servers::players::actions::store);
             route.get("/servers/{server}/stats", servers::stats::show);
             route.get("/servers/{server}/activity", servers::activity::index);
             route.post("/servers/{server}/power", servers::power::store);
@@ -154,6 +156,9 @@ pub fn routes(route: &mut Router) {
 
             route.prefix("/servers/{server}/files").group(|route| {
                 route.get("/list", servers::files::index);
+                route
+                    .get("/search", servers::files::search::index)
+                    .middleware(Throttle::per(30, 1.minutes()).bucket("file-search"));
                 route.get("/contents", servers::files::contents::show);
                 // The editor opens files of up to 4 MiB.
                 route

@@ -1,3 +1,8 @@
+//! A Minecraft server's players.
+
+pub mod actions;
+pub mod lists;
+
 use laravel::cache;
 use laravel::prelude::*;
 use laravel::time::ToSpan;
@@ -22,16 +27,9 @@ use crate::workloads::Capability;
     )
 )]
 pub async fn show(access: ClientServer) -> laravel::Result<Json<PlayerCount>> {
+    supported(&access)?;
     let server = &access.server;
-    if !server.capabilities().contains(&Capability::Players) {
-        return Err(laravel::abort_with(
-            404,
-            "This server's game doesn't report its players.",
-        ));
-    }
-    let allocation = Allocation::find_or_fail(server.allocation_id).await?;
-    let (host, port) = minecraft::address(&access.node, &allocation)
-        .ok_or_else(|| laravel::abort_with(404, "The server has no valid port."))?;
+    let (host, port) = address(&access).await?;
 
     let key = format!("server_players:{}", server.uuid);
     let players = cache::remember(&key, 15.seconds(), async || {
@@ -43,4 +41,23 @@ pub async fn show(access: ClientServer) -> laravel::Result<Json<PlayerCount>> {
     .await?;
 
     Ok(Json(players))
+}
+
+fn supported(access: &ClientServer) -> laravel::Result<()> {
+    if access.server.capabilities().contains(&Capability::Players) {
+        Ok(())
+    } else {
+        Err(laravel::abort_with(
+            404,
+            "This server's game doesn't report its players.",
+        ))
+    }
+}
+
+/// Where the game listens.
+async fn address(access: &ClientServer) -> laravel::Result<(String, u16)> {
+    let allocation = Allocation::find_or_fail(access.server.allocation_id).await?;
+
+    minecraft::address(&access.node, &allocation)
+        .ok_or_else(|| laravel::abort_with(404, "The server has no valid port."))
 }

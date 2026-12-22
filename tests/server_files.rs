@@ -1,5 +1,7 @@
-use app::models::{ActivityLog, Allocation, Node, Server, User};
+use app::models::{ActivityLog, Allocation, Node, Server, Subuser, User};
+use app::permissions::Permission;
 use jsonwebtoken::{DecodingKey, Validation, decode};
+use laravel::db::Json;
 use laravel::http::Method;
 use laravel::http::client;
 use laravel::model::create;
@@ -408,6 +410,152 @@ async fn pulls_are_rate_limited(app: Application) -> laravel::Result<()> {
         .json(json!({ "url": "https://example.com/plugin.jar" }))
         .await
         .assert_status(429);
+
+    Ok(())
+}
+
+/// Answers Wings' file requests from `(path, contents)`, where a folder has no contents.
+fn fake_tree(files: &'static [(&'static str, Option<&'static str>)]) -> client::HttpFake {
+    let param = |request: &client::Request, name: &str| {
+        url::Url::parse(request.url())
+            .unwrap()
+            .query_pairs()
+            .find_map(|(key, value)| (key == name).then(|| value.into_owned()))
+            .unwrap()
+    };
+    client::fake()
+        .with("*/files/list-directory*", move |request: &client::Request| {
+            let directory = param(request, "directory");
+            let prefix = format!("{}/", directory.trim_end_matches('/'));
+            let entries: Vec<_> = files
+                .iter()
+                .filter_map(|(path, contents)| {
+                    let name = path.strip_prefix(&prefix)?;
+                    (!name.contains('/')).then(|| entry(name, contents.is_none()))
+                })
+                .collect();
+            client::response().json(entries)
+        })
+        .with("*/files/contents*", move |request: &client::Request| {
+            let file = param(request, "file");
+            let contents = files
+                .iter()
+                .find(|(path, _)| *path == file)
+                .and_then(|(_, contents)| *contents);
+            client::response().body(contents.unwrap_or_default())
+        })
+}
+
+const TREE: &[(&str, Option<&str>)] = &[
+    ("/server.properties", Some("motd=Hello\nmax-players=20")),
+    ("/server.jar", Some("max-players")),
+    ("/plugins", None),
+    ("/plugins/Essentials", None),
+    ("/plugins/Essentials/config.yml", Some("# Settings\nMax-Players: 5")),
+    ("/world", None),
+    ("/world/stats", None),
+    ("/world/stats/player.json", Some("max-players")),
+];
+
+fn found(search: &serde_json::Value) -> Vec<String> {
+    search["matches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|found| {
+            let directory = found["directory"].as_str().unwrap();
+            format!("{directory}:{}", found["file"]["name"].as_str().unwrap())
+        })
+        .collect()
+}
+
+#[laravel::test]
+async fn files_are_found_by_name(app: Application) -> laravel::Result<()> {
+    let setup = setup().await?;
+    let http = fake_tree(TREE);
+    let search = async |query: &str| {
+        app.get(url(&setup.server, &format!("/search?{query}")))
+            .acting_as(&setup.owner)
+            .await
+            .assert_ok()
+            .json()
+    };
+
+    let all = search("query=SERVER").await;
+    assert_eq!(found(&all), ["/:server.jar", "/:server.properties"]);
+    assert_eq!(all["incomplete"], false);
+    // Folders too, and by path.
+    assert_eq!(found(&search("query=stats").await), ["/world:stats"]);
+    assert_eq!(
+        found(&search("query=essentials/con").await),
+        ["/plugins/Essentials:config.yml"]
+    );
+    // Only below the folder it starts in.
+    assert_eq!(
+        found(&search("query=.&directory=plugins/").await),
+        ["/plugins/Essentials:config.yml"]
+    );
+    http.assert_not_sent(|request| request.url().contains("/files/contents"));
+    assert!(events().await?.is_empty());
+
+    for blank in ["", "%20"] {
+        app.get(url(&setup.server, &format!("/search?query={blank}")))
+            .acting_as(&setup.owner)
+            .await
+            .assert_status(400);
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn text_is_found_inside_files(app: Application) -> laravel::Result<()> {
+    let setup = setup().await?;
+    let http = fake_tree(TREE);
+
+    let search = app
+        .get(url(&setup.server, "/search?query=max-players&contents=true"))
+        .acting_as(&setup.owner)
+        .await
+        .assert_ok()
+        .json();
+
+    // Not the jar, nor the game's records of its players.
+    assert_eq!(
+        found(&search),
+        ["/:server.properties", "/plugins/Essentials:config.yml"]
+    );
+    assert_eq!(
+        search["matches"][1]["lines"],
+        json!([{ "number": 2, "text": "Max-Players: 5" }])
+    );
+    http.assert_not_sent(|request| request.url().contains("server.jar") || request.url().contains("stats"));
+    assert_eq!(
+        events().await?,
+        [(
+            "server:file.search".to_owned(),
+            json!({ "query": "max-players", "directory": "/" })
+        )]
+    );
+
+    // Seeing the list of files isn't enough to read them.
+    let helper = User::factory().create().await?;
+    create!(Subuser {
+        user_id: helper.id,
+        server_id: setup.server.id,
+        permissions: Json(vec![Permission::FileRead]),
+    })
+    .await?;
+    let search_as_helper = async |contents: bool| {
+        app.get(url(
+            &setup.server,
+            &format!("/search?query=max-players&contents={contents}"),
+        ))
+        .acting_as(&helper)
+        .await
+    };
+    search_as_helper(false).await.assert_ok();
+    search_as_helper(true).await.assert_forbidden();
 
     Ok(())
 }

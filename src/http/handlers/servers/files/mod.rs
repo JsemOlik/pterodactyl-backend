@@ -10,6 +10,7 @@ pub mod extract;
 pub mod folders;
 pub mod pull;
 pub mod rename;
+pub mod search;
 pub mod upload;
 
 use laravel::prelude::*;

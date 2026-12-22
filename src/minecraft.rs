@@ -23,6 +23,14 @@ pub struct PlayerCount {
     pub max: u32,
 }
 
+/// What a server says about itself and who's on it.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Status {
+    pub count: PlayerCount,
+    /// Some of the players online: the game picks 12, and servers can leave them out.
+    pub names: Vec<String>,
+}
+
 /// Where to ping a server: its primary allocation, or the node's address when that's bound to every IP.
 pub fn address(node: &Node, allocation: &Allocation) -> Option<(String, u16)> {
     let host = if allocation.ip.is_unspecified() {
@@ -36,12 +44,17 @@ pub fn address(node: &Node, allocation: &Allocation) -> Option<(String, u16)> {
 
 /// Pings the server at `host:port` and reads its player count.
 pub async fn player_count(host: &str, port: u16) -> io::Result<PlayerCount> {
+    Ok(status(host, port).await?.count)
+}
+
+/// Pings the server at `host:port`.
+pub async fn status(host: &str, port: u16) -> io::Result<Status> {
     tokio::time::timeout(TIMEOUT, ping(host, port))
         .await
         .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "the server didn't answer in time"))?
 }
 
-async fn ping(host: &str, port: u16) -> io::Result<PlayerCount> {
+async fn ping(host: &str, port: u16) -> io::Result<Status> {
     let mut stream = TcpStream::connect((host, port)).await?;
 
     // Handshake: protocol -1 ("whichever you speak"), the address we dialled, next state 1 (status).
@@ -69,7 +82,7 @@ async fn ping(host: &str, port: u16) -> io::Result<PlayerCount> {
 }
 
 /// Reads the status response packet: id 0, then the status JSON as a string.
-fn parse_status(packet: &[u8]) -> io::Result<PlayerCount> {
+fn parse_status(packet: &[u8]) -> io::Result<Status> {
     let mut cursor = packet;
     if read_varint_slice(&mut cursor)? != 0x00 {
         return Err(invalid("not a status response"));
@@ -78,12 +91,45 @@ fn parse_status(packet: &[u8]) -> io::Result<PlayerCount> {
     let json = cursor.get(..length).ok_or_else(|| invalid("the status is cut short"))?;
 
     #[derive(Deserialize)]
-    struct Status {
-        players: PlayerCount,
+    struct Answer {
+        players: Players,
     }
-    let status: Status = serde_json::from_slice(json).map_err(|_| invalid("the status has no player count"))?;
+    #[derive(Deserialize)]
+    struct Players {
+        #[serde(flatten)]
+        count: PlayerCount,
+        sample: Option<Vec<Player>>,
+    }
+    #[derive(Deserialize)]
+    struct Player {
+        name: String,
+    }
+    let players = serde_json::from_slice::<Answer>(json)
+        .map_err(|_| invalid("the status has no player count"))?
+        .players;
+    let mut names: Vec<String> = players
+        .sample
+        .unwrap_or_default()
+        .into_iter()
+        .map(|player| player.name)
+        // Players who hide show up as "Anonymous Player", and plugins put whole messages here.
+        .filter(|name| is_player_name(name))
+        .collect();
+    names.sort_by_key(|name| name.to_lowercase());
+    names.dedup();
 
-    Ok(status.players)
+    Ok(Status {
+        count: players.count,
+        names,
+    })
+}
+
+/// Whether it can be a player's name. Geyser puts a character like `.` in front of the names of Bedrock players. This
+/// also keeps selectors like `@a`, and more commands, out of what's typed into the console.
+pub fn is_player_name(name: &str) -> bool {
+    let rest = name.strip_prefix(['.', '*', '+', '-', '!']).unwrap_or(name);
+
+    (1..=20).contains(&rest.len()) && rest.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
 }
 
 fn invalid(message: &str) -> io::Error {
@@ -137,4 +183,27 @@ fn read_varint_slice(cursor: &mut &[u8]) -> io::Result<i32> {
         }
     }
     Err(invalid("a number is too long"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_player_name;
+
+    #[test]
+    fn only_names_are_names() {
+        for name in ["Notch", "a_b_1", ".BedrockPlayer", "*Steve"] {
+            assert!(is_player_name(name), "{name}");
+        }
+        for name in [
+            "",
+            ".",
+            "@a",
+            "Anonymous Player",
+            "Steve\nop Alex",
+            "Zoë",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaa",
+        ] {
+            assert!(!is_player_name(name), "{name}");
+        }
+    }
 }
