@@ -206,6 +206,18 @@ pub async fn project(id: &str) -> laravel::Result<Addon> {
         .ok_or_else(missing)
 }
 
+/// The address a file on CurseForge's file hosts can be downloaded from; any other address stays as it is. Its API and
+/// FTB's give addresses on `edge`, which answers 404 for every file. `mediafilez` has them, but takes a `+` for a space.
+pub(crate) fn working_url(url: &str) -> String {
+    ["https://edge.forgecdn.net/", "https://mediafilez.forgecdn.net/"]
+        .iter()
+        .find_map(|host| url.strip_prefix(host))
+        .map_or_else(
+            || url.to_owned(),
+            |path| format!("https://mediafilez.forgecdn.net/{}", path.replace('+', "%2B")),
+        )
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct File {
@@ -272,7 +284,7 @@ pub async fn versions(target: &Target, id: &str) -> laravel::Result<Vec<AddonVer
             file: file.download_url.filter(|url| !url.is_empty()).map(|url| AddonFile {
                 name: file.file_name,
                 size: file.file_length,
-                url,
+                url: working_url(&url),
             }),
             dependencies: file
                 .dependencies
@@ -305,4 +317,26 @@ async fn names(ids: &BTreeSet<u64>) -> laravel::Result<HashMap<u64, String>> {
         .into_iter()
         .map(|project| (project.id, project.name))
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn files_come_from_the_host_that_has_them() {
+        for (given, working) in [
+            (
+                "https://edge.forgecdn.net/files/4058/404/a-1.0+mc1.19.jar",
+                "https://mediafilez.forgecdn.net/files/4058/404/a-1.0%2Bmc1.19.jar",
+            ),
+            (
+                "https://mediafilez.forgecdn.net/files/1/2/a.jar",
+                "https://mediafilez.forgecdn.net/files/1/2/a.jar",
+            ),
+            ("https://cdn.modrinth.com/a+b.jar", "https://cdn.modrinth.com/a+b.jar"),
+        ] {
+            assert_eq!(working_url(given), working);
+        }
+    }
 }
