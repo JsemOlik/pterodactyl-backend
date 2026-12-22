@@ -141,7 +141,7 @@ pub async fn store(
             is_locked: input.is_locked,
             ignored_files: input.ignored_files,
         },
-        false,
+        None,
     )
     .await?;
     debug_assert!(rotated.is_empty());

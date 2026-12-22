@@ -25,6 +25,10 @@ pub struct TaskInput {
     /// to leave out, one per line.
     #[validate(max_length(10_000))]
     payload: Option<String>,
+    /// For a backup, how many of the backups this task made to keep. Older ones are deleted once a new one is
+    /// finished; locked ones and ones made another way stay. Without it, only the server's backup limit counts.
+    #[validate(min_value(1))]
+    keep: Option<i32>,
     /// Seconds to wait after the previous task, up to 15 minutes.
     #[validate(required, min_value(0), max_value(900))]
     time_offset: i32,
@@ -57,8 +61,15 @@ impl TaskInput {
         if let Some(permission) = self.action.permission(&payload) {
             access.authorize(permission)?;
         }
+        if self.keep().is_some_and(|keep| keep > access.server.backup_limit) {
+            invalid!(keep => format!("This server can have {} backups at most.", access.server.backup_limit));
+        }
 
         Ok(payload)
+    }
+
+    fn keep(&self) -> Option<i32> {
+        self.keep.filter(|_| self.action == TaskAction::Backup)
     }
 }
 
@@ -114,6 +125,7 @@ pub async fn store(
             payload: &payload,
             time_offset: input.time_offset,
             continue_on_failure: input.continue_on_failure,
+            keep: input.keep(),
         })
         .await
     })
@@ -185,6 +197,7 @@ pub async fn update(
             payload: &payload,
             time_offset: input.time_offset,
             continue_on_failure: input.continue_on_failure,
+            keep: input.keep(),
         })
         .await?;
 

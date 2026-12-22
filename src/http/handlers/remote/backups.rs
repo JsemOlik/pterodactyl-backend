@@ -12,6 +12,7 @@ use laravel::validation::{ValidRequest, invalid};
 use crate::activity::Activity;
 use crate::alerts;
 use crate::config::backups::Backups;
+use crate::jobs::PruneBackups;
 use crate::models::{Backup, BackupDisk, Node, Server, ServerStatus};
 use crate::s3::{self, Bucket, UploadedPart};
 
@@ -89,6 +90,12 @@ pub async fn store(
     .log()
     .await?;
 
+    if successful
+        && let Some(task_id) = backup.task_id
+        && let Err(error) = (PruneBackups { task_id }).dispatch().await
+    {
+        tracing::warn!(backup = backup.id, ?error, "couldn't clean up after a scheduled backup");
+    }
     if !successful && let Err(error) = alerts::backup_failed(&server, Some(&backup.name)).await {
         tracing::warn!(backup = backup.id, ?error, "couldn't email about a failed backup");
     }

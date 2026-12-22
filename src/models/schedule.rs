@@ -134,6 +134,8 @@ pub struct Task {
     pub is_queued: bool,
     #[default]
     pub continue_on_failure: bool,
+    /// How many of the backups this task made stay, for a backup task.
+    pub keep: Option<i32>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

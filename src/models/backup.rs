@@ -46,6 +46,8 @@ pub struct Backup {
     #[default]
     pub bytes: i64,
     pub upload_id: Option<String>,
+    /// The scheduled task that made it.
+    pub task_id: Option<u64>,
     pub completed_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,

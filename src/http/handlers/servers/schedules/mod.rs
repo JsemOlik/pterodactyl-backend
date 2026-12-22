@@ -55,6 +55,8 @@ pub struct TaskResource {
     pub is_queued: bool,
     /// Go on with the next task if this one fails.
     pub continue_on_failure: bool,
+    /// For a backup, how many of the backups this task made are kept.
+    pub keep: Option<i32>,
     #[schema(value_type = String, format = DateTime)]
     pub created_at: Timestamp,
     #[schema(value_type = String, format = DateTime)]
@@ -71,6 +73,7 @@ impl From<&Task> for TaskResource {
             time_offset: task.time_offset,
             is_queued: task.is_queued,
             continue_on_failure: task.continue_on_failure,
+            keep: task.keep,
             created_at: task.created_at,
             updated_at: task.updated_at,
         }
