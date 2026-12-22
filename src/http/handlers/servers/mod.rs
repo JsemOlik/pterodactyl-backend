@@ -38,6 +38,7 @@ pub mod stats;
 pub mod subusers;
 pub mod updates;
 pub mod websocket;
+pub mod worlds;
 
 #[derive(Serialize, ToSchema)]
 pub struct Limits {

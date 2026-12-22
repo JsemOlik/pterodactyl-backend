@@ -34,5 +34,6 @@ pub mod updates;
 pub mod variable_rules;
 pub mod wings;
 pub mod workloads;
+pub mod worlds;
 
 pub use app::{configure, create};

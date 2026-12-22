@@ -87,6 +87,12 @@ Wings has no search, so the panel walks a server's folders itself, a few at a ti
 
 Minecraft servers (eggs with the `eula` feature) have a page to kick, ban, op and whitelist players, for anyone with `control.console`. The panel types the game's own commands into the console, so the server has to be running. The lists are read from the game's files (`whitelist.json`, `ops.json`, `banned-players.json`), so bans kept by a plugin don't show. Who's online comes from the server list ping, which names at most 12 players.
 
+## Worlds
+
+Minecraft servers (eggs with the `eula` feature) have a page for their worlds: folders in the server's root with a `level.dat`, each with its `_nether` and `_the_end` folders if it has them. `level-name` in `server.properties` says which one the server runs, so switching to another world, or having the server make a new one, only changes that file. Everything that changes a world needs the server stopped, since it writes its world and settings back when it stops.
+
+Importing unpacks a `.zip` or `.tar.gz` from the server's root into a hidden folder, finds the one world in it and moves it into place, so nothing else in the archive can touch the server's files. Exporting packs a world into an archive in the root. Both run in the background, one at a time for each server, and `/worlds` says how they're going. If the panel is stopped in the middle, a `.world-import-…` folder can stay behind; it may have the archive in it.
+
 ## Plugins and mods
 
 Minecraft servers have a page that searches Modrinth, Hangar, SpigotMC (through Spiget) and, once an admin adds a key, CurseForge, and installs what's found into `plugins` or `mods`. The panel reads the server's software and Minecraft version from its files. Wings does the downloading, and only from the sites' own download hosts. What the panel installed is kept in `server_addons`, so it can offer updates.

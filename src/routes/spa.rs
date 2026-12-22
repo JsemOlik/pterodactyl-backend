@@ -161,6 +161,16 @@ pub fn routes(route: &mut Router) {
                 route.get("/{provider}/{project}/versions", servers::addons::versions::index);
             });
 
+            route.prefix("/servers/{server}/worlds").group(|route| {
+                route.get("/", servers::worlds::index);
+                route.post("/", servers::worlds::store);
+                route.post("/delete", servers::worlds::destroy);
+                route.put("/active", servers::worlds::active::update);
+                route.post("/reset", servers::worlds::active::reset);
+                route.post("/export", servers::worlds::archives::store);
+                route.post("/import", servers::worlds::archives::import);
+            });
+
             route.get("/servers/{server}/modpacks", servers::modpacks::index);
             route.get(
                 "/servers/{server}/modpacks/{provider}/{project}/versions",
