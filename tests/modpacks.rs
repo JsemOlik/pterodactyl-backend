@@ -442,8 +442,8 @@ async fn curseforge_packs_use_the_server_files_when_theyre_complete(app: Applica
                     { "id": 13, "name": "Pretty", "classId": 12 },
                 ] }),
             )
-            .with("*/pack.zip", host(players.clone()))
-            .with("*/server.zip", host(server_files))
+            .with("mediafilez.forgecdn.net/*/pack.zip", host(players.clone()))
+            .with("mediafilez.forgecdn.net/*/server.zip", host(server_files))
             .with("*/reinstall", 202);
         app.post(url(&server, "modpack"))
             .acting_as(&owner)
@@ -455,6 +455,9 @@ async fn curseforge_packs_use_the_server_files_when_theyre_complete(app: Applica
         let text = install["script"].as_str().unwrap();
         assert!(text.contains("forge/1.20.1-47.2.0/"));
         assert_eq!(text.contains("server.zip"), whole);
+        // The API's addresses are on a host that no longer has the files.
+        assert!(text.contains("https://mediafilez.forgecdn.net/files/"));
+        assert!(!text.contains("edge.forgecdn.net"));
         assert_eq!(text.contains("/'Pack-1'/."), whole);
         assert_eq!(text.contains("mods/good.jar"), !whole);
         assert_eq!(text.contains("/'overrides'/."), !whole);

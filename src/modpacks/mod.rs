@@ -14,6 +14,7 @@ use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::addons::curseforge::working_url as curseforge_url;
 use crate::addons::{Addon, AddonChannel, AddonLoader, AddonPage, cache_key};
 
 /// A site that publishes modpacks.
@@ -271,7 +272,7 @@ fn safe_url(url: &str, hosts: &[&str]) -> Option<String> {
 
     // Mods like to have brackets in their names, which some hosts refuse as they are.
     trusted.then(|| {
-        url.to_string()
+        curseforge_url(url.as_str())
             .replace('"', "%22")
             .replace('[', "%5B")
             .replace(']', "%5D")
