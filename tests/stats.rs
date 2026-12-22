@@ -139,3 +139,78 @@ async fn old_stats_are_deleted(app: Application) -> laravel::Result<()> {
 
     Ok(())
 }
+
+/// Two servers on one node, as its Wings reports them.
+fn node_report(first: (&Server, &str, f64, u64), second: (&Server, &str, f64, u64)) -> serde_json::Value {
+    let mut both = report(first.0, first.1, first.2, first.3, 0);
+    let other = report(second.0, second.1, second.2, second.3, 0);
+    both.as_array_mut().unwrap().push(other[0].clone());
+    both
+}
+
+#[laravel::test]
+async fn a_nodes_history_adds_up_its_servers(app: Application) -> laravel::Result<()> {
+    let (owner, first) = server().await?;
+    let admin = User::factory().admin().create().await?;
+    let allocation = create!(Allocation::factory() { node_id: first.node_id }).await?;
+    let second = create!(Server::factory() { node_id: first.node_id, allocation: &allocation }).await?;
+    let url = format!("/api/v1/admin/nodes/{}/stats", first.node_id);
+
+    record_at(
+        &app,
+        NOON,
+        node_report((&first, "running", 50.0, 1000), (&second, "running", 150.0, 3000)),
+    )
+    .await?;
+    let stopped = node_report((&first, "running", 100.0, 2000), (&second, "offline", 0.0, 0));
+    record_at(&app, NOON + 60, stopped.clone()).await?;
+    // The same minute again changes nothing.
+    record_at(&app, NOON + 65, stopped).await?;
+    // Wings doesn't answer, which leaves a gap.
+    app.travel_to(Timestamp::from_second(NOON + 120)?);
+    {
+        let _http = client::fake().with("*/api/servers", client::failed_connection());
+        stats::record().await?;
+    }
+
+    let hour = app
+        .get(format!("{url}?range=hour"))
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .json();
+    let points = hour["points"].as_array().unwrap();
+    assert_eq!(points.len(), 2);
+    assert_eq!(points[0]["cpu"], 200.0);
+    assert_eq!(points[0]["memory"], 4000);
+    assert_eq!(points[0]["running"], 2);
+    assert_eq!(points[1]["cpu"], 100.0);
+    // Files stay on the disk when a server stops.
+    assert_eq!(points[1]["disk"], 10_000);
+    assert_eq!(points[1]["running"], 1);
+
+    for range in ["day", "week", "month"] {
+        let points = app
+            .get(format!("{url}?range={range}"))
+            .acting_as(&admin)
+            .await
+            .assert_ok()
+            .json()["points"]
+            .clone();
+        assert_eq!(points.as_array().unwrap().len(), 1, "{range}");
+        assert_eq!(points[0]["cpu"], 150.0, "{range}");
+        assert_eq!(points[0]["cpu_peak"], 200.0, "{range}");
+        assert_eq!(points[0]["memory"], 3000, "{range}");
+        assert_eq!(points[0]["running"], 2, "{range}");
+    }
+
+    app.get(url).acting_as(&owner).await.assert_forbidden();
+
+    // Kept as long as a server's.
+    app.travel_to(Timestamp::from_second(NOON + 40 * 86_400)?);
+    stats::prune().await?;
+    let left = db::query!("SELECT COUNT(*) FROM node_stats").scalar::<i64>().await?;
+    assert_eq!(left, Some(0));
+
+    Ok(())
+}

@@ -1,7 +1,8 @@
-use app::models::{Location, Node, User};
+use app::models::{Allocation, Location, Node, Server, User};
 use laravel::db;
 use laravel::http::Method;
 use laravel::http::client;
+use laravel::model::create;
 use laravel::testing::prelude::*;
 
 fn node_input(location: &Location) -> serde_json::Value {
@@ -282,6 +283,76 @@ async fn admins_can_delete_nodes(app: Application) -> laravel::Result<()> {
         .await
         .assert_no_content();
     assert_eq!(Node::query().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn nodes_show_whether_they_answer(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let up = create!(Node::factory() { fqdn: "up.example.com" }).await?;
+    let down = create!(Node::factory() { fqdn: "down.example.com" }).await?;
+    // Something else is listening there, or the token is wrong.
+    let refusing = create!(Node::factory() { fqdn: "refusing.example.com" }).await?;
+    let _http = client::fake()
+        .with("*down.example.com*", client::failed_connection())
+        .with("*refusing.example.com*", 403)
+        .with(
+            "*up.example.com*",
+            json!({ "architecture": "amd64", "cpu_count": 8, "kernel_version": "6", "os": "linux", "version": "1.11" }),
+        );
+
+    let statuses = app
+        .get("/api/v1/admin/nodes/status")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .json();
+
+    assert_eq!(
+        statuses,
+        json!([
+            { "id": up.id, "online": true },
+            { "id": down.id, "online": false },
+            { "id": refusing.id, "online": false },
+        ])
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_nodes_servers_show_what_they_use(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let node = create!(Node::factory() { fqdn: "node.example.com" }).await?;
+    let allocation = create!(Allocation::factory() { node: &node }).await?;
+    let known = create!(Server::factory() { name: "A", node: &node, allocation: &allocation }).await?;
+    let allocation = create!(Allocation::factory() { node: &node }).await?;
+    create!(Server::factory() { name: "B", node: &node, allocation: &allocation }).await?;
+    // On another node.
+    Server::factory().create().await?;
+    let url = format!("/api/v1/admin/nodes/{}/servers", node.id);
+
+    {
+        let _http = client::fake().with(
+            "*/api/servers",
+            json!([{
+                "state": "running", "is_suspended": false,
+                "utilization": { "cpu_absolute": 12.5, "memory_bytes": 1000, "disk_bytes": 2000 },
+                "configuration": { "uuid": known.uuid.to_string() },
+            }]),
+        );
+        let servers = app.get(&url).acting_as(&admin).await.assert_ok().json();
+        assert_eq!(servers.as_array().unwrap().len(), 2);
+        assert_eq!(servers[0]["state"], "running");
+        assert_eq!(servers[0]["cpu"], 12.5);
+        assert_eq!(servers[0]["memory"], 1000);
+        assert_eq!(servers[0]["disk"], 2000);
+        assert_eq!(servers[1]["state"], json!(null));
+    }
+
+    let _http = client::fake().with("*", client::failed_connection());
+    app.get(&url).acting_as(&admin).await.assert_status(502);
 
     Ok(())
 }
