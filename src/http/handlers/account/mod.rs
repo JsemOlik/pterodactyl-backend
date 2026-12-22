@@ -8,6 +8,7 @@ use utoipa::ToSchema;
 use crate::models::{AdminAccess, AdminPermissions, User};
 
 pub mod activity;
+pub mod alerts;
 pub mod api_keys;
 pub mod email;
 pub mod passkeys;

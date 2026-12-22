@@ -156,3 +156,32 @@ pub async fn welcome(passwords: &Passwords<User>, user: &User, choose_password: 
 
     Ok(())
 }
+
+/// Sent when something went wrong on a server or a node.
+pub struct AlertEmail {
+    pub subject: String,
+    /// One paragraph each.
+    pub lines: Vec<String>,
+    pub button: String,
+    pub url: String,
+    /// Where to turn these emails off.
+    pub settings_url: String,
+}
+
+impl PanelMail for AlertEmail {
+    fn message(&self, brand: &Brand) -> laravel::Result<Message> {
+        let (app_name, mail_logo) = (&brand.app_name, &brand.mail_logo);
+        Ok(Message::new().subject(self.subject.clone()).view(view(
+            "mail.alert",
+            data! {
+                subject => self.subject,
+                lines => self.lines,
+                button => self.button,
+                url => self.url,
+                settings_url => self.settings_url,
+                app_name,
+                mail_logo
+            },
+        )))
+    }
+}

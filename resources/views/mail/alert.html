@@ -1,0 +1,17 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>{{ subject }}</h1>
+    {% for line in lines %}
+        <p>{{ line }}</p>
+    {% endfor %}
+
+    {{ mail.button(button, url) }}
+{% endblock %}
+
+{% block subcopy %}
+    {% call mail.subcopy() %}
+        {{ app_name }} sends these emails when something goes wrong. Choose which ones you get in your account: {{ settings_url }}
+    {% endcall %}
+{% endblock %}

@@ -25,6 +25,8 @@ use crate::http::handlers;
         handlers::account::passkeys::options::store,
         handlers::account::passkeys::store,
         handlers::account::passkeys::destroy,
+        handlers::account::alerts::show,
+        handlers::account::alerts::update,
         handlers::account::email::update,
         handlers::account::password::update,
         handlers::account::activity::index,

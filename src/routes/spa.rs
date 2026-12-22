@@ -24,9 +24,11 @@ pub fn routes(route: &mut Router) {
             route.get("/account", account::show);
             route.get("/account/activity", account::activity::index);
             route.get("/account/ssh-keys", account::ssh_keys::index);
+            route.get("/account/alerts", account::alerts::show);
 
             route.middleware(session_only).group(|route| {
                 route.post("/auth/logout", auth::session::destroy);
+                route.put("/account/alerts", account::alerts::update);
                 route.put("/account/email", account::email::update);
                 route.put("/account/password", account::password::update);
                 route.post("/account/two-factor", account::two_factor::store);

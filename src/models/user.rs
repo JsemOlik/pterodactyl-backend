@@ -1,11 +1,13 @@
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::crypt::Encrypted;
+use laravel::db::Json;
 use laravel::hash::PasswordHash;
 use laravel::mail::Address;
 use laravel::model::{BelongsToMany, Faker, IntoCreate, create, factory, model};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
+use crate::alerts::AlertSettings;
 use crate::models::AdminRole;
 
 #[model]
@@ -31,6 +33,8 @@ pub struct User {
     pub totp_enabled_at: Option<Timestamp>,
     #[serde(skip)]
     pub totp_last_step: Option<i64>,
+    #[serde(skip)]
+    pub alerts: Option<Json<AlertSettings>>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

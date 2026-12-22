@@ -306,7 +306,7 @@ async fn running_a_schedule_does_its_tasks_in_order(app: Application) -> laravel
             .await?
             == 0
     );
-    assert_eq!(events().await?, ["server:schedule.execute"]);
+    assert_eq!(events().await?, ["server:power.restart", "server:schedule.execute"]);
 
     // One without tasks has nothing to run.
     let empty = create!(Schedule::factory() { server: &setup.server }).await?;
