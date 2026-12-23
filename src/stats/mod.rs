@@ -16,17 +16,22 @@ use utoipa::ToSchema;
 use crate::alerts;
 use crate::minecraft;
 use crate::models::{Node, Server};
+use crate::performance::tps;
+use crate::player_history;
 use crate::wings::{self, ServerDetails};
 use crate::workloads::Capability;
 
 const MINUTE: i32 = 60;
 const QUARTER_HOUR: i32 = 15 * 60;
 
+/// How often the TPS is measured, which leaves a line in the server's console.
+const TPS_EVERY: i64 = 5 * 60;
+
 /// How many nodes, and then game servers, are asked at once.
 const NODES_AT_ONCE: usize = 10;
 const PINGS_AT_ONCE: usize = 25;
 
-/// PostgreSQL takes 65,535 parameters in a statement, and a row has 10.
+/// PostgreSQL takes 65,535 parameters in a statement, and a row has 11.
 const ROWS_AT_ONCE: usize = 1000;
 
 /// How far back to look.
@@ -85,6 +90,8 @@ pub struct StatsPoint {
     pub tx: f64,
     /// The most players online. Empty for games that don't report them.
     pub players: Option<i32>,
+    /// The lowest TPS measured, 20 when the game keeps up. Empty when nothing was.
+    pub tps: Option<f64>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -110,6 +117,7 @@ struct Sample {
     rx_total: i64,
     tx_total: i64,
     players: Option<i32>,
+    tps: Option<f64>,
 }
 
 #[derive(db::FromRow)]
@@ -166,33 +174,60 @@ pub async fn record() -> laravel::Result<()> {
     }
 
     let previous = previous_totals(at).await?;
-    let samples: Vec<Sample> = stream::iter(running)
+    let answers: Vec<(Sample, Option<minecraft::Status>)> = stream::iter(running)
         .map(|(server, node, details)| {
             let previous = previous.get(&server.id);
             async move {
-                let players = players(&server, &node, &details).await;
-                sample(&server, at, &details, previous, players)
+                let status = ping(&server, &node, &details).await;
+                let players = status.as_ref().map(|status| status.count.online);
+                let mut sample = sample(&server, at, &details, previous);
+                sample.players = players.and_then(|online| i32::try_from(online).ok());
+                // An empty server has nothing to lag with, and some versions of the game sleep then.
+                if server.record_tps && players > Some(0) && at.as_second() % TPS_EVERY == 0 {
+                    sample.tps = tps(&server, &node).await;
+                }
+                (sample, status)
             }
         })
         .buffer_unordered(PINGS_AT_ONCE)
         .collect()
         .await;
 
+    let mut samples = Vec::with_capacity(answers.len());
+    let mut online = Vec::new();
+    for (sample, status) in answers {
+        if let Some(status) = status {
+            online.push((sample.server_id, status));
+        }
+        samples.push(sample);
+    }
+
     for samples in samples.chunks(ROWS_AT_ONCE) {
         save(samples).await?;
     }
 
-    Ok(())
+    player_history::record(&online, at).await
 }
 
-async fn players(server: &Server, node: &Node, details: &ServerDetails) -> Option<i32> {
+/// Asks a Minecraft server who's on it.
+async fn ping(server: &Server, node: &Node, details: &ServerDetails) -> Option<minecraft::Status> {
     if details.state != "running" || !server.capabilities().contains(&Capability::Players) {
         return None;
     }
     let (host, port) = minecraft::address(node, &server.allocation)?;
-    let count = minecraft::player_count(&host, port).await.ok()?;
 
-    i32::try_from(count.online).ok()
+    minecraft::status(&host, port).await.ok()
+}
+
+async fn tps(server: &Server, node: &Node) -> Option<f64> {
+    match tps::measure(node, server).await {
+        // The longer average has everything since the last time in it.
+        Ok(reading) => Some(reading.tps_5m.unwrap_or(reading.tps)),
+        Err(failure) => {
+            tracing::debug!(server = server.id, ?failure, "couldn't measure the server's TPS");
+            None
+        }
+    }
 }
 
 /// Each server's network totals the last time it was recorded, in the past few minutes.
@@ -208,13 +243,7 @@ async fn previous_totals(at: Timestamp) -> laravel::Result<HashMap<u64, Totals>>
     Ok(totals.into_iter().map(|totals| (totals.server_id, totals)).collect())
 }
 
-fn sample(
-    server: &Server,
-    at: Timestamp,
-    details: &ServerDetails,
-    previous: Option<&Totals>,
-    players: Option<i32>,
-) -> Sample {
+fn sample(server: &Server, at: Timestamp, details: &ServerDetails, previous: Option<&Totals>) -> Sample {
     let usage = &details.utilization;
     let (rx_total, tx_total) = (signed(usage.network.rx_bytes), signed(usage.network.tx_bytes));
     let rate = |total: i64, before: fn(&Totals) -> i64| {
@@ -240,7 +269,8 @@ fn sample(
         tx: rate(tx_total, |totals| totals.tx_total),
         rx_total,
         tx_total,
-        players,
+        players: None,
+        tps: None,
     }
 }
 
@@ -253,18 +283,19 @@ fn signed(bytes: u64) -> i64 {
 async fn save(samples: &[Sample]) -> laravel::Result<()> {
     let quarter = f64::from(QUARTER_HOUR);
     db::query!(
-        "WITH incoming (server_id, at, cpu, memory, disk, rx, tx, rx_total, tx_total, players) AS (\
-             VALUES {...samples(server_id, at, cpu, memory, disk, rx, tx, rx_total, tx_total, players)}\
+        "WITH incoming (server_id, at, cpu, memory, disk, rx, tx, rx_total, tx_total, players, tps) AS (\
+             VALUES {...samples(server_id, at, cpu, memory, disk, rx, tx, rx_total, tx_total, players, tps)}\
          ), fresh AS (\
              INSERT INTO server_stats (server_id, resolution, at, samples, cpu, cpu_peak, memory, memory_peak, disk, \
-                 rx, tx, rx_total, tx_total, players) \
-             SELECT server_id, {MINUTE}, at, 1, cpu, cpu, memory, memory, disk, rx, tx, rx_total, tx_total, players::int \
+                 rx, tx, rx_total, tx_total, players, tps) \
+             SELECT server_id, {MINUTE}, at, 1, cpu, cpu, memory, memory, disk, rx, tx, rx_total, tx_total, players::int, \
+                 tps::float8 \
              FROM incoming ON CONFLICT DO NOTHING RETURNING *\
          ) \
          INSERT INTO server_stats AS total (server_id, resolution, at, samples, cpu, cpu_peak, memory, memory_peak, \
-             disk, rx, tx, rx_total, tx_total, players) \
+             disk, rx, tx, rx_total, tx_total, players, tps) \
          SELECT server_id, {QUARTER_HOUR}, date_bin({quarter} * interval '1 second', at, TIMESTAMP '2000-01-01'), \
-             samples, cpu, cpu_peak, memory, memory_peak, disk, rx, tx, rx_total, tx_total, players FROM fresh \
+             samples, cpu, cpu_peak, memory, memory_peak, disk, rx, tx, rx_total, tx_total, players, tps FROM fresh \
          ON CONFLICT (server_id, resolution, at) DO UPDATE SET \
              cpu = (total.cpu * total.samples + excluded.cpu) / (total.samples + 1), \
              cpu_peak = GREATEST(total.cpu_peak, excluded.cpu_peak), \
@@ -276,6 +307,7 @@ async fn save(samples: &[Sample]) -> laravel::Result<()> {
              rx_total = excluded.rx_total, \
              tx_total = excluded.tx_total, \
              players = GREATEST(total.players, excluded.players), \
+             tps = LEAST(total.tps, excluded.tps), \
              samples = total.samples + 1"
     )
     .statement()
@@ -295,7 +327,8 @@ pub async fn prune() -> laravel::Result<()> {
     .delete()
     .await?;
 
-    nodes::prune(minutes, quarters).await
+    nodes::prune(minutes, quarters).await?;
+    player_history::prune().await
 }
 
 /// What the server used over the range, oldest first.
@@ -309,7 +342,7 @@ pub async fn history(server: &Server, range: StatsRange) -> laravel::Result<Stat
              SUM(cpu * samples) / SUM(samples) AS cpu, MAX(cpu_peak) AS cpu_peak, \
              (SUM(memory * samples) / SUM(samples))::bigint AS memory, MAX(memory_peak) AS memory_peak, \
              MAX(disk) AS disk, SUM(rx * samples) / SUM(samples) AS rx, SUM(tx * samples) / SUM(samples) AS tx, \
-             MAX(players) AS players \
+             MAX(players) AS players, MIN(tps) AS tps \
          FROM server_stats WHERE server_id = {server.id} AND resolution = {resolution} AND at >= {from} \
          GROUP BY 1 ORDER BY 1"
     )

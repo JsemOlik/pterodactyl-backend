@@ -66,9 +66,18 @@ pub fn routes(route: &mut Router) {
             route.put("/servers/{server}/connection/password", servers::connection::update);
             route.get("/servers/{server}/players", servers::players::show);
             route.get("/servers/{server}/players/lists", servers::players::lists::show);
+            route.get("/servers/{server}/players/history", servers::players::history::show);
             route.post("/servers/{server}/players/actions", servers::players::actions::store);
             route.get("/servers/{server}/stats", servers::stats::show);
             route.get("/servers/{server}/crash", servers::crash::show);
+            route.get("/servers/{server}/performance", servers::performance::show);
+            route.put("/servers/{server}/performance", servers::performance::update);
+            route
+                .post(
+                    "/servers/{server}/performance/checks",
+                    servers::performance::checks::store,
+                )
+                .middleware(Throttle::per(20, 1.minute()).bucket("performance-check"));
             route.get("/servers/{server}/activity", servers::activity::index);
             route.post("/servers/{server}/power", servers::power::store);
             route.post("/servers/{server}/command", servers::command::store);

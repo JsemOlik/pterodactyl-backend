@@ -27,6 +27,8 @@ pub enum Capability {
     Worlds,
     /// The panel can explain why it crashed.
     Crashes,
+    /// The panel can measure how well the game keeps up.
+    Performance,
 }
 
 #[derive(Clone, Copy, Serialize, ToSchema)]
@@ -105,7 +107,7 @@ impl Egg {
             EggKind::Game => {
                 caps.extend([Console, Files, Sftp, Startup, Databases]);
                 if self.features.iter().any(|f| f == "eula") {
-                    caps.extend([Players, Addons, Worlds, Crashes]);
+                    caps.extend([Players, Addons, Worlds, Crashes, Performance]);
                 } else if self.features.iter().any(|f| f == ADDONS_FEATURE) {
                     caps.push(Addons);
                 }

@@ -1,6 +1,7 @@
 //! A Minecraft server's players.
 
 pub mod actions;
+pub mod history;
 pub mod lists;
 
 use laravel::cache;

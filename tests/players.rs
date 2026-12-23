@@ -1,9 +1,14 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use app::minecraft::{PlayerCount, Status};
 use app::models::{ActivityLog, Allocation, Egg, Node, Server, Subuser, User};
 use app::permissions::Permission;
+use app::{player_history, stats};
 use laravel::db::Json;
 use laravel::http::client;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
+use laravel::time::Timestamp;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
@@ -309,6 +314,161 @@ async fn a_stopped_server_takes_no_commands(app: Application) -> laravel::Result
         assert_eq!(refused["message"], message);
     }
     assert_eq!(ActivityLog::query().get().await?.len(), 0);
+
+    Ok(())
+}
+
+/// 2026-12-23 12:00:00 UTC.
+const NOON: i64 = 1_798_027_200;
+
+fn minute(minute: i64) -> Timestamp {
+    Timestamp::from_second(NOON + minute * 60).unwrap()
+}
+
+/// The server names these players, out of `online`.
+async fn seen(server: &Server, at: i64, online: u32, names: &[&str]) -> laravel::Result<()> {
+    let status = Status {
+        count: PlayerCount { online, max: 20 },
+        names: names.iter().map(|name| (*name).to_owned()).collect(),
+    };
+    player_history::record(&[(server.id, status)], minute(at)).await
+}
+
+#[laravel::test]
+async fn visits_are_kept_as_a_history(app: Application) -> laravel::Result<()> {
+    let (owner, server) = server_on(25565, &["eula"]).await?;
+    let (_, other) = server_on(25566, &["eula"]).await?;
+    let history = async |range: &str| {
+        app.get(format!("{}/history?range={range}", url(&server)))
+            .acting_as(&owner)
+            .await
+            .assert_ok()
+            .json()
+    };
+
+    // Long ago, for the first time.
+    seen(&server, -3 * 24 * 60, 1, &["Alex"]).await?;
+    seen(&other, 0, 1, &["Griefer"]).await?;
+    seen(&server, 0, 2, &["Alex", "steve"]).await?;
+    seen(&server, 1, 1, &["steve"]).await?;
+    // The same minute again changes nothing, and a missed one doesn't end the visit.
+    seen(&server, 1, 1, &["steve"]).await?;
+    seen(&server, 3, 2, &["Alex", "steve"]).await?;
+    // Gone for longer, and back.
+    seen(&server, 10, 1, &["steve"]).await?;
+
+    app.travel_to(minute(11));
+    let day = history("day").await;
+    assert_eq!(day["total"], 2);
+    let (steve, alex) = (&day["players"][0], &day["players"][1]);
+    assert_eq!(steve["name"], "steve");
+    assert_eq!(steve["online"], true);
+    assert_eq!(steve["visits_count"], 2);
+    // Four minutes and one more.
+    assert_eq!(steve["seconds"], 5 * 60);
+    assert_eq!(
+        steve["visits"],
+        json!([
+            { "from": "2026-12-23T12:10:00Z", "to": "2026-12-23T12:11:00Z" },
+            { "from": "2026-12-23T12:00:00Z", "to": "2026-12-23T12:04:00Z" },
+        ])
+    );
+    assert_eq!(alex["name"], "Alex");
+    assert_eq!(alex["online"], false);
+    assert_eq!(alex["visits_count"], 1);
+    assert_eq!(alex["first_seen"], "2026-12-20T12:00:00Z");
+    assert_eq!(history("week").await["players"][1]["visits_count"], 2);
+
+    let stranger = User::factory().create().await?;
+    let subuser = User::factory().create().await?;
+    create!(Subuser {
+        server_id: server.id,
+        user_id: subuser.id,
+        permissions: Json(vec![Permission::WebsocketConnect])
+    })
+    .await?;
+    let path = format!("{}/history", url(&server));
+    app.get(&path).acting_as(&stranger).await.assert_not_found();
+    app.get(&path).acting_as(&subuser).await.assert_forbidden();
+
+    app.travel_to(minute(366 * 24 * 60));
+    player_history::prune().await?;
+    assert_eq!(history("year").await["total"], 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn players_the_game_leaves_out_are_still_there(app: Application) -> laravel::Result<()> {
+    let (owner, server) = server_on(25565, &["eula"]).await?;
+
+    // With more players than it names, it picks others each time.
+    seen(&server, 0, 13, &["Alex", "steve"]).await?;
+    seen(&server, 10, 13, &["Alex"]).await?;
+    seen(&server, 14, 13, &["steve"]).await?;
+
+    app.travel_to(minute(15));
+    let history = app
+        .get(format!("{}/history?range=day", url(&server)))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(history["players"][0]["name"], "steve");
+    assert_eq!(history["players"][0]["visits_count"], 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn recording_notes_the_players_and_the_tps(app: Application) -> laravel::Result<()> {
+    let status = json!({ "players": { "max": 20, "online": 1, "sample": [{ "name": "steve" }] } });
+    let port = fake_minecraft(status).await;
+    let (owner, mut server) = server_on(port, &["eula"]).await?;
+    update!(server { record_tps: true }).await?;
+    app.travel_to(minute(0));
+    {
+        let logs = AtomicUsize::new(0);
+        let _http = client::fake()
+            .with(
+                "*/files/list-directory*",
+                json!([{
+                    "name": "spigot.yml", "created": "", "modified": "", "mode": "-rw-r--r--", "mode_bits": "644",
+                    "size": 1, "directory": false, "file": true, "symlink": false, "mime": "text/plain",
+                }]),
+            )
+            .with("*/commands", 204)
+            .with("*/logs", move |_: &client::Request| {
+                let lines: &[&str] = if logs.fetch_add(1, Ordering::Relaxed) == 0 {
+                    &["Done!"]
+                } else {
+                    &["Done!", "TPS from last 1m, 5m, 15m: 20.0, 17.5, 20.0"]
+                };
+                client::response().json(json!({ "data": lines }))
+            })
+            .with(
+                "*/api/servers",
+                json!([{
+                    "state": "running", "is_suspended": false, "utilization": {},
+                    "configuration": { "uuid": server.uuid.to_string() },
+                }]),
+            );
+        stats::record().await?;
+    }
+
+    let point = &app
+        .get(format!("/api/v1/servers/{}/stats?range=hour", server.uuid))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .json()["points"][0];
+    assert_eq!(point["players"], 1);
+    assert_eq!(point["tps"], 17.5);
+    app.get(format!("{}/history", url(&server)))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_json_path("players.0.name", "steve");
 
     Ok(())
 }
