@@ -84,7 +84,7 @@ async fn running_servers_are_recorded_every_minute(app: Application) -> laravel:
     assert_eq!(quarter["points"].as_array().unwrap().len(), 1);
 
     // The longer ranges average the same minutes and keep the peaks.
-    for range in ["day", "week", "month"] {
+    for range in ["half_day", "day", "week", "month"] {
         let points = history(&app, &owner, &server, range).await["points"].clone();
         assert_eq!(points.as_array().unwrap().len(), 1, "{range}");
         assert_eq!(points[0]["cpu"], 60.0, "{range}");
@@ -189,7 +189,7 @@ async fn a_nodes_history_adds_up_its_servers(app: Application) -> laravel::Resul
     assert_eq!(points[1]["disk"], 10_000);
     assert_eq!(points[1]["running"], 1);
 
-    for range in ["day", "week", "month"] {
+    for range in ["half_day", "day", "week", "month"] {
         let points = app
             .get(format!("{url}?range={range}"))
             .acting_as(&admin)

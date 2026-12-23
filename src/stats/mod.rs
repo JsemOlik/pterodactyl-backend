@@ -35,6 +35,7 @@ const ROWS_AT_ONCE: usize = 1000;
 pub enum StatsRange {
     QuarterHour,
     Hour,
+    HalfDay,
     #[default]
     Day,
     Week,
@@ -46,6 +47,7 @@ impl StatsRange {
         match self {
             Self::QuarterHour => 15 * 60,
             Self::Hour => 60 * 60,
+            Self::HalfDay => 12 * 60 * 60,
             Self::Day => 24 * 60 * 60,
             Self::Week => 7 * 24 * 60 * 60,
             Self::Month => 30 * 24 * 60 * 60,
@@ -56,7 +58,7 @@ impl StatsRange {
     fn steps(self) -> (i32, i32) {
         match self {
             Self::QuarterHour | Self::Hour => (MINUTE, 60),
-            Self::Day => (MINUTE, 5 * 60),
+            Self::HalfDay | Self::Day => (MINUTE, 5 * 60),
             Self::Week => (QUARTER_HOUR, 30 * 60),
             Self::Month => (QUARTER_HOUR, 2 * 60 * 60),
         }
