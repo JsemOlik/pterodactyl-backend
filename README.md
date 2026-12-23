@@ -1,6 +1,6 @@
 # Pterodactyl Panel — Rust backend
 
-The API for a rewrite of [Pterodactyl Panel](https://pterodactyl.io), built on [Laravel for Rust](https://laravel.com/rust/docs). It serves the SPA in [`pterdactyl-frontend`](https://github.com/JsemOlik/pterdactyl-frontend) and stays wire-compatible with the stock Go [Wings](https://github.com/pterodactyl/wings) daemon.
+The API for a rewrite of [Pterodactyl Panel](https://pterodactyl.io), built on [Laravel for Rust](https://laravel.com/rust/docs). It serves the SPA in [`pterodactyl-frontend`](https://github.com/JsemOlik/pterodactyl-frontend) and stays wire-compatible with the stock Go [Wings](https://github.com/pterodactyl/wings) daemon.
 
 ## Development
 

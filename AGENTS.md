@@ -1,6 +1,6 @@
 # Pterodactyl Panel — Rust backend
 
-This is the Rust backend of a Pterodactyl Panel rewrite, built on Laravel for Rust. It is API-only: the SPA lives in the separate `pterdactyl-frontend` repository, and game servers run on the stock Go Wings daemon, whose wire contract must be kept exactly. The overall plan is in `../REWRITE_PLAN.md` when this repo is checked out next to it.
+This is the Rust backend of a Pterodactyl Panel rewrite, built on Laravel for Rust. It is API-only: the SPA lives in the separate `pterodactyl-frontend` repository, and game servers run on the stock Go Wings daemon, whose wire contract must be kept exactly. The overall plan is in `../REWRITE_PLAN.md` when this repo is checked out next to it.
 
 ## Project Layout
 
