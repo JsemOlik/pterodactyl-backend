@@ -1,6 +1,6 @@
 # Pterodactyl Panel — Rust backend
 
-The API for a rewrite of [Pterodactyl Panel](https://pterodactyl.io), built on [Laravel for Rust](https://laravel.com/rust/docs). It serves the SPA in [`pterdactyl-frontend`](https://github.com/JsemOlik/pterdactyl-frontend) and stays wire-compatible with the stock Go [Wings](https://github.com/pterodactyl/wings) daemon.
+The API for a rewrite of [Pterodactyl Panel](https://pterodactyl.io), built on [Laravel for Rust](https://laravel.com/rust/docs). It serves the SPA in [`pterodactyl-frontend`](https://github.com/JsemOlik/pterodactyl-frontend) and stays wire-compatible with the stock Go [Wings](https://github.com/pterodactyl/wings) daemon.
 
 ## Development
 
@@ -98,6 +98,14 @@ Wings has no search, so the panel walks a server's folders itself, a few at a ti
 ## Players
 
 Minecraft servers (eggs with the `eula` feature) have a page to kick, ban, op and whitelist players, for anyone with `control.console`. The panel types the game's own commands into the console, so the server has to be running. The lists are read from the game's files (`whitelist.json`, `ops.json`, `banned-players.json`), so bans kept by a plugin don't show. Who's online comes from the server list ping, which names at most 12 players.
+
+The page also has a history of who played, when and for how long, from the names in the ping the [resource history](#resource-history) sends every minute. Someone who's missing for up to three minutes is still on the same visit, or up to 15 when more players are online than the server names. It's kept for a year in `player_sessions`, and deleted with the server.
+
+## Lag
+
+Minecraft servers have a page that measures the TPS and says what's likely to slow the server down: its CPU limit, a busy node, full memory, one slow world, or a large view or simulation distance. The game only tells its own console, so the panel types its command there and reads the answer: `tps` on Paper, Purpur and Spigot, `forge tps`, `neoforge tps`, and `tick query` on others, which needs Minecraft 1.20.3. Folia can't be measured.
+
+Recording the TPS over time does the same every five minutes while someone plays, and is off until someone turns it on for the server, since it leaves lines in the console. The moments the game itself wrote about (`Can't keep up!`) come from `logs/latest.log` and always show.
 
 ## Worlds
 

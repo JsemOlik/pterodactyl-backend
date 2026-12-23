@@ -10,7 +10,7 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use causes::Cause;
-pub use causes::CrashKind;
+pub use causes::{CrashKind, clean};
 
 use crate::models::{Node, Server};
 use crate::wings::{

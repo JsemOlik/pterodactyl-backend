@@ -58,6 +58,9 @@ pub struct Server {
     pub database_limit: i32,
     #[default]
     pub backup_limit: i32,
+    /// Whether the panel measures the TPS every few minutes, by typing a command into the console.
+    #[default]
+    pub record_tps: bool,
     pub installed_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
