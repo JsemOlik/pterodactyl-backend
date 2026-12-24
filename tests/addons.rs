@@ -121,6 +121,44 @@ async fn the_servers_software_is_read_from_its_files(app: Application) -> larave
     .await;
     assert_eq!(paper, (json!("paper"), json!("1.21.11")));
 
+    // A version history without a version in it.
+    let unreadable = detected(
+        &[
+            ("/", &[("version_history.json", false), ("versions", true)]),
+            ("/versions", &[("26.3", true)]),
+        ],
+        "{}",
+    )
+    .await;
+    assert_eq!(unreadable, (json!("paper"), json!("26.3")));
+
+    // Without a version history, Paper's settings tell it from Spigot, and its jar from Folia.
+    for (config, jar, loader) in [
+        ("paper-global.yml", "paper-26.3.jar", "paper"),
+        ("paper-global.yml", "folia-26.3.jar", "folia"),
+        ("some-plugin.yml", "spigot-26.3.jar", "spigot"),
+    ] {
+        let found = detected(
+            &[
+                (
+                    "/",
+                    &[
+                        ("bukkit.yml", false),
+                        ("spigot.yml", false),
+                        ("config", true),
+                        ("versions", true),
+                    ],
+                ),
+                ("/config", &[(config, false)]),
+                ("/versions", &[("26.3", true)]),
+                ("/versions/26.3", &[(jar, false)]),
+            ],
+            "",
+        )
+        .await;
+        assert_eq!(found, (json!(loader), json!("26.3")));
+    }
+
     // The folder of the version it was updated from is still there.
     let fabric = detected(
         &[

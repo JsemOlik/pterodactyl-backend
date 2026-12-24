@@ -47,6 +47,21 @@ pub async fn detect(node: &Node, server: &Server) -> Result<Detected, client::Er
         Vec::new()
     };
 
+    // Paper's own settings, next to the `spigot.yml` it also has. Its version history isn't always there.
+    let paper_config = history.is_none() && has("config") && {
+        let config = files::list(node, server, "/config").await?;
+        config.iter().any(|file| file.name == "paper-global.yml")
+    };
+    let mut game_version = history
+        .as_deref()
+        .and_then(|history| HISTORY_VERSION.captures(history))
+        .map(|found| found[1].to_owned());
+    let versions = if game_version.is_none() && has("versions") {
+        files::list(node, server, "/versions").await?
+    } else {
+        Vec::new()
+    };
+
     let loader = if has("velocity.toml") {
         Some(AddonLoader::Velocity)
     } else if has("waterfall.yml") {
@@ -57,6 +72,12 @@ pub async fn detect(node: &Node, server: &Server) -> Result<Detected, client::Er
         Some(AddonLoader::Purpur)
     } else if let Some(history) = &history {
         Some(if history.contains("Folia") {
+            AddonLoader::Folia
+        } else {
+            AddonLoader::Paper
+        })
+    } else if paper_config {
+        Some(if runs_folia(node, server, &versions).await? {
             AddonLoader::Folia
         } else {
             AddonLoader::Paper
@@ -83,12 +104,8 @@ pub async fn detect(node: &Node, server: &Server) -> Result<Detected, client::Er
         });
     }
 
-    let mut game_version = history
-        .as_deref()
-        .and_then(|history| HISTORY_VERSION.captures(history))
-        .map(|found| found[1].to_owned());
-    if game_version.is_none() && has("versions") {
-        game_version = newest_version(&files::list(node, server, "/versions").await?);
+    if game_version.is_none() {
+        game_version = newest_version(&versions);
     }
     if game_version.is_none() && contains(&net, "minecraft") {
         // Forge and NeoForge keep the game in `libraries/net/minecraft/server/<version>`, with a build date after it.
@@ -104,6 +121,16 @@ pub async fn detect(node: &Node, server: &Server) -> Result<Detected, client::Er
 
 fn contains(files: &[FileObject], name: &str) -> bool {
     files.iter().any(|file| file.directory && file.name == name)
+}
+
+/// Folia has the same files as Paper, except for its jar: `versions/1.21.8/folia-1.21.8.jar`.
+async fn runs_folia(node: &Node, server: &Server, versions: &[FileObject]) -> Result<bool, client::Error> {
+    let Some(version) = newest_version(versions).filter(|version| contains(versions, version)) else {
+        return Ok(false);
+    };
+    let jars = files::list(node, server, &format!("/versions/{version}")).await?;
+
+    Ok(jars.iter().any(|file| file.name.starts_with("folia-")))
 }
 
 /// The version named by the folder that changed last. Updating a server leaves the old version's folder behind.
