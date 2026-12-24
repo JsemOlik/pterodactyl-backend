@@ -3,6 +3,7 @@ pub mod admin;
 pub mod application;
 pub mod auth;
 pub mod branding;
+pub mod invites;
 pub mod meta;
 pub mod openapi;
 pub mod remote;

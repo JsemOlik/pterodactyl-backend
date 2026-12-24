@@ -28,6 +28,7 @@ pub mod databases;
 pub mod files;
 pub mod icon;
 pub mod image;
+pub mod invites;
 pub mod modpacks;
 pub mod performance;
 pub mod players;
