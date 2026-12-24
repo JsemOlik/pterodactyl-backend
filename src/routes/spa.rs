@@ -1,7 +1,7 @@
 use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::prelude::*;
 
-use crate::http::handlers::{account, admin, auth, branding, meta, openapi, servers};
+use crate::http::handlers::{account, admin, auth, branding, invites, meta, openapi, servers};
 use crate::http::middleware::{AuthenticateSessionOrKey, accept_json, admin_area, session_only, two_factor_policy};
 use crate::models::Area;
 
@@ -20,6 +20,13 @@ pub fn routes(route: &mut Router) {
         route.post("/auth/password/forgot", auth::password::store);
         route.post("/auth/password/reset", auth::password::update);
 
+        route
+            .get("/invites/{token}", invites::show)
+            .middleware(Throttle::per(60, 1.minute()).bucket("invite"));
+        route
+            .post("/invites/{token}/account", invites::store)
+            .middleware(Throttle::per(20, 10.minutes()).bucket("invite-account"));
+
         route.middleware(AuthenticateSessionOrKey).group(|route| {
             route.get("/account", account::show);
             route.get("/account/activity", account::activity::index);
@@ -28,6 +35,9 @@ pub fn routes(route: &mut Router) {
 
             route.middleware(session_only).group(|route| {
                 route.post("/auth/logout", auth::session::destroy);
+                route
+                    .post("/invites/{token}/accept", invites::accept)
+                    .middleware(Throttle::per(20, 10.minutes()).bucket("invite-accept"));
                 route.put("/account/alerts", account::alerts::update);
                 route.put("/account/email", account::email::update);
                 route.put("/account/password", account::password::update);
@@ -103,6 +113,12 @@ pub fn routes(route: &mut Router) {
             route.get("/servers/{server}/users/{user}", servers::subusers::show);
             route.patch("/servers/{server}/users/{user}", servers::subusers::update);
             route.delete("/servers/{server}/users/{user}", servers::subusers::destroy);
+
+            route.get("/servers/{server}/invites", servers::invites::index);
+            route
+                .post("/servers/{server}/invites", servers::invites::store)
+                .middleware(Throttle::per(20, 15.minutes()).bucket("invite-create"));
+            route.delete("/servers/{server}/invites/{invite}", servers::invites::destroy);
 
             route.get("/servers/{server}/backups", servers::backups::index);
             route.post("/servers/{server}/backups", servers::backups::store);

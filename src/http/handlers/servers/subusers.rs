@@ -14,7 +14,7 @@ use crate::config::frontend::frontend_url;
 use crate::http::server_access::{ClientServer, ServerAccess};
 use crate::jobs::RevokeServerAccess;
 use crate::mail::SubuserInvitation;
-use crate::models::{Subuser, User};
+use crate::models::{ServerInvite, Subuser, User};
 use crate::permissions::Permission;
 
 #[derive(Serialize, ToSchema)]
@@ -263,6 +263,11 @@ pub async fn destroy(
     let (subuser, user) = find(&access, &params).await?;
 
     subuser.delete().await?;
+    // Or they could let themselves back in.
+    ServerInvite::query()
+        .filter(ServerInvite::server_id.eq(access.server.id) & ServerInvite::user_id.eq(user.id))
+        .delete()
+        .await?;
     RevokeServerAccess {
         user: user.uuid,
         server_id: access.server.id,
@@ -306,7 +311,7 @@ async fn find(access: &ServerAccess, params: &SubuserParams) -> laravel::Result<
 
 /// The permissions to store, once checked: a subuser may only hand out what they hold themselves, plus what the
 /// target already has. The console always needs `websocket.connect`.
-fn grantable(
+pub(super) fn grantable(
     access: &ServerAccess,
     requested: &[Permission],
     current: &[Permission],

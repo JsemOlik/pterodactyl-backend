@@ -44,6 +44,10 @@ What doesn't carry over is listed when it finishes: recovery codes (only their h
 
 Admins manage accounts under Admin → Users. A user made without a password is emailed a link to choose one. Setting a new password signs the user out everywhere. Admins can turn off a user's two-factor authentication when they've lost their device and recovery codes. Admins can't remove their own admin access, set their own password there, or delete themselves, and a user who owns servers can't be deleted until those are deleted or given away.
 
+## Invite links
+
+Whoever may add users to a server can also make a link that gives access to it, for 1 to 100 people and up to 30 days. Someone without an account makes one there, which is the only way to sign up without an admin or an email invitation. The address is only shown once: `server_invites` keeps a hash of it. A link gives what it was made with as far as its maker still has it when someone joins, and stops working when its maker loses access.
+
 ## Admin roles
 
 Root admins can give staff parts of the admin area with roles, under Admin → Roles. A role sets None, Read or Manage for each area (users, servers, nodes and allocations, locations, eggs and tags, mounts, database hosts, settings), and can let its users open every server as its owner can. Someone with several roles gets everything those roles allow, and changes apply on their next request. Roles, application keys and making someone an admin stay with root admins, and staff who manage users can't change or delete root admins or other staff. `/api/application` keys keep working as before.

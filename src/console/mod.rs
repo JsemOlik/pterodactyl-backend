@@ -21,6 +21,11 @@ fn schedule(schedule: &mut Schedule) {
         .hourly()
         .on_one_runner();
     schedule
+        .call(crate::models::ServerInvite::prune)
+        .name("prune-invites")
+        .hourly()
+        .on_one_runner();
+    schedule
         .call(crate::updates::check_all)
         .name("check-for-updates")
         .daily_at("06:00")
