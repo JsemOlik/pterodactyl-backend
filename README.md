@@ -46,7 +46,7 @@ Admins manage accounts under Admin → Users. A user made without a password is 
 
 ## Invite links
 
-Whoever may add users to a server can also make a link that gives access to it, for 1 to 100 people and up to 30 days. Someone without an account makes one there, which is the only way to sign up without an admin or an email invitation. The address is only shown once: `server_invites` keeps a hash of it. A link gives what it was made with as far as its maker still has it when someone joins, and stops working when its maker loses access.
+Whoever may add users to a server can also make a link that gives access to it, for 1 to 1,000 people and from a minute up to a year. Someone without an account makes one there, which is the only way to sign up without an admin or an email invitation. The address is only shown once: `server_invites` keeps a hash of it. A link gives what it was made with as far as its maker still has it when someone joins, and stops working when its maker loses access.
 
 ## Admin roles
 

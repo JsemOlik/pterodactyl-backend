@@ -90,11 +90,11 @@ pub struct StoreInvite {
     #[validate(required, max_items(100))]
     permissions: Vec<Permission>,
     /// How many people can join with it.
-    #[validate(required, between(1, 100))]
+    #[validate(required, between(1, 1000).message("Choose between 1 and 1,000 people."))]
     max_uses: i32,
-    /// How many hours it works for, up to 30 days.
-    #[validate(required, between(1, 720))]
-    expires_in: i32,
+    /// How long it works for, up to a year.
+    #[validate(required, between(1, 525_600).message("Choose between 1 minute and 1 year."))]
+    expires_in_minutes: i32,
 }
 
 /// Make an invite link. It gives these permissions as far as its maker still has them when someone joins.
@@ -135,7 +135,7 @@ pub async fn store(
         token_hash: ServerInvite::hash(&token),
         permissions: laravel::db::Json(permissions.clone()),
         max_uses: input.max_uses,
-        expires_at: now + i64::from(input.expires_in).hours(),
+        expires_at: now + i64::from(input.expires_in_minutes).minutes(),
     })
     .await?;
     access

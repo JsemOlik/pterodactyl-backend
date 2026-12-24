@@ -39,7 +39,7 @@ async fn invite(app: &Application, server: &Server, user: &User, max_uses: i32) 
     let created = app
         .post(url(server, ""))
         .acting_as(user)
-        .json(json!({ "permissions": ["file.read", "control.console"], "max_uses": max_uses, "expires_in": 168 }))
+        .json(json!({ "permissions": ["file.read", "control.console"], "max_uses": max_uses, "expires_in_minutes": 168 * 60 }))
         .await
         .assert_created()
         .json();
@@ -201,13 +201,28 @@ async fn links_are_listed_and_deleted(app: Application) -> laravel::Result<()> {
         .assert_no_content();
     app.get(&link).await.assert_not_found();
 
-    for (max_uses, expires_in) in [(0, 24), (101, 24), (1, 0), (1, 721)] {
+    for (max_uses, minutes, field) in [
+        (0, 60, "max_uses"),
+        (1001, 60, "max_uses"),
+        (1, 0, "expires_in_minutes"),
+        (1, 525_601, "expires_in_minutes"),
+    ] {
         app.post(url(&server, ""))
             .acting_as(&owner)
-            .json(json!({ "permissions": ["file.read"], "max_uses": max_uses, "expires_in": expires_in }))
+            .json(json!({ "permissions": ["file.read"], "max_uses": max_uses, "expires_in_minutes": minutes }))
             .await
-            .assert_unprocessable();
+            .assert_invalid(&[field]);
     }
+
+    // One for a big community, for ten minutes.
+    app.post(url(&server, ""))
+        .acting_as(&owner)
+        .json(json!({ "permissions": ["file.read"], "max_uses": 1000, "expires_in_minutes": 10 }))
+        .await
+        .assert_created();
+    app.travel(11.minutes());
+    let list = app.get(url(&server, "")).acting_as(&owner).await.assert_ok().json();
+    assert_eq!(list, json!([]));
 
     Ok(())
 }
@@ -225,7 +240,7 @@ async fn links_never_give_more_than_their_maker_has(app: Application) -> laravel
 
     app.post(url(&server, ""))
         .acting_as(&manager)
-        .json(json!({ "permissions": ["file.delete"], "max_uses": 1, "expires_in": 24 }))
+        .json(json!({ "permissions": ["file.delete"], "max_uses": 1, "expires_in_minutes": 1440 }))
         .await
         .assert_forbidden();
 
