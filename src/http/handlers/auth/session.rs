@@ -8,6 +8,7 @@ use utoipa::ToSchema;
 
 use super::{LoginResult, PendingLogin};
 use crate::activity::Activity;
+use crate::impersonation::Impersonation;
 use crate::models::{Passkey, User};
 
 #[laravel::input]
@@ -76,9 +77,13 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
     Ok(Json(LoginResult::complete(&user).await?))
 }
 
-/// Sign out of the current session.
+/// Sign out of the current session. While impersonating, that's the admin: signing out also ends "remember me" on
+/// the user's other devices, which mustn't happen to whoever is being impersonated.
 #[utoipa::path(post, path = "/api/v1/auth/logout", operation_id = "logout", tag = "auth", responses((status = 204)))]
-pub async fn destroy(auth: Auth<User>) -> laravel::Result<NoContent> {
+pub async fn destroy(auth: Auth<User>, request: Request) -> laravel::Result<NoContent> {
+    if let Some(impersonation) = Impersonation::current(&request) {
+        impersonation.stop(&auth, &request).await?;
+    }
     auth.logout().await?;
 
     Ok(NoContent)

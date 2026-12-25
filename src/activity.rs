@@ -7,6 +7,7 @@ use laravel::model::create;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+use crate::impersonation::Impersonation;
 use crate::models::{ActivityLog, ActivityLogSubject, Backup, Database, Schedule, Server, Task, User};
 
 /// A record an activity entry can be about.
@@ -71,6 +72,7 @@ pub struct Activity {
     actor_id: Option<u64>,
     properties: Map<String, Value>,
     subjects: Vec<(&'static str, u64)>,
+    impersonation: Option<Impersonation>,
 }
 
 impl Activity {
@@ -82,6 +84,7 @@ impl Activity {
             actor_id: None,
             properties: Map::new(),
             subjects: Vec::new(),
+            impersonation: Impersonation::current(request),
         }
     }
 
@@ -94,12 +97,19 @@ impl Activity {
             actor_id: None,
             properties: Map::new(),
             subjects: Vec::new(),
+            impersonation: None,
         }
     }
 
+    /// Who did it. When an admin is impersonating them, the entry names the admin too.
     pub fn actor(mut self, user: &User) -> Self {
         self.actor_id = Some(user.id);
-        self
+        match self.impersonation.take() {
+            Some(impersonation) if impersonation.user_id == user.id => {
+                self.property("impersonated_by", impersonation.admin_username)
+            }
+            _ => self,
+        }
     }
 
     pub fn subject<S: Subject>(mut self, subject: &S) -> Self {

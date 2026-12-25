@@ -44,6 +44,8 @@ What doesn't carry over is listed when it finishes: recovery codes (only their h
 
 Admins manage accounts under Admin → Users. A user made without a password is emailed a link to choose one. Setting a new password signs the user out everywhere. Admins can turn off a user's two-factor authentication when they've lost their device and recovery codes. Admins can't remove their own admin access, set their own password there, or delete themselves, and a user who owns servers can't be deleted until those are deleted or given away.
 
+Root admins can impersonate a user from their page there: the session is signed in as that user, so it can see and do exactly what they can, until the admin stops. What's done meanwhile is logged as the user, with the admin's username in the entry's `impersonated_by`, except for what goes straight to Wings, like console commands. The user sees in their own account activity when an admin started and stopped. Changing how the user signs in, adding or removing their keys, making application keys and accepting invites aren't allowed meanwhile. The session ends if the admin loses root access or changes their password.
+
 ## Invite links
 
 Whoever may add users to a server can also make a link that gives access to it, for 1 to 1,000 people and from a minute up to a year. Someone without an account makes one there, which is the only way to sign up without an admin or an email invitation. The address is only shown once: `server_invites` keeps a hash of it. A link gives what it was made with as far as its maker still has it when someone joins, and stops working when its maker loses access.

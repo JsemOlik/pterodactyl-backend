@@ -5,6 +5,7 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 use utoipa::ToSchema;
 
+use crate::impersonation::Impersonation;
 use crate::models::{AdminAccess, AdminPermissions, User};
 
 pub mod activity;
@@ -34,6 +35,16 @@ pub struct AccountResource {
     pub two_factor_required: bool,
     #[schema(value_type = String, format = DateTime)]
     pub created_at: Timestamp,
+    /// Set while an admin is using the panel as this user.
+    pub impersonation: Option<ImpersonationResource>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ImpersonationResource {
+    /// The username of the admin.
+    pub admin: String,
+    /// The impersonated user's ID in the admin area, to go back to their page.
+    pub user_id: u64,
 }
 
 impl AccountResource {
@@ -51,6 +62,7 @@ impl AccountResource {
             two_factor_enabled: user.has_two_factor(),
             two_factor_required: crate::two_factor::required(user).await?,
             created_at: user.created_at,
+            impersonation: None,
         })
     }
 }
@@ -61,6 +73,17 @@ impl AccountResource {
     tag = "account",
     responses((status = 200, body = AccountResource), (status = 401, description = "Not signed in"))
 )]
-pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<Json<AccountResource>> {
-    Ok(Json(AccountResource::new(&user).await?))
+pub async fn show(
+    Authenticated(user): Authenticated<User>,
+    request: Request,
+) -> laravel::Result<Json<AccountResource>> {
+    let impersonation = Impersonation::current(&request).map(|current| ImpersonationResource {
+        admin: current.admin_username,
+        user_id: current.user_id,
+    });
+
+    Ok(Json(AccountResource {
+        impersonation,
+        ..AccountResource::new(&user).await?
+    }))
 }
