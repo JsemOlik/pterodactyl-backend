@@ -9,6 +9,7 @@ mod console;
 pub mod crashes;
 pub mod databases;
 pub mod http;
+pub mod impersonation;
 pub mod import;
 pub mod jobs;
 pub mod mail;

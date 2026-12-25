@@ -5,6 +5,7 @@ use laravel::prelude::*;
 use laravel::session::StartSession;
 
 use crate::http::guards::ApiKeys;
+use crate::impersonation::Impersonation;
 use crate::models::{Access, AdminAccess, Area, User};
 use crate::two_factor;
 
@@ -27,9 +28,28 @@ impl Middleware for AuthenticateSessionOrKey {
         if request.bearer_token().is_some() {
             Authenticate::via::<ApiKeys>().handle(request, next).await
         } else {
+            check_impersonation(&request).await?;
             Authenticate.handle(request, next).await
         }
     }
+}
+
+/// Ends an impersonation whose admin was deleted, lost root access or changed their password since it began. The
+/// request fails rather than carrying on as whoever the browser's "remember me" cookie belongs to.
+async fn check_impersonation(request: &Request) -> laravel::Result<()> {
+    let Some(impersonation) = Impersonation::current(request) else {
+        return Ok(());
+    };
+    if impersonation.admin().await?.is_none() {
+        request.session()?.invalidate()?;
+        return Err(laravel::abort(401));
+    }
+    let user: Option<User> = request.user().await?;
+    if user.is_some_and(|user| user.id != impersonation.user_id) {
+        Impersonation::forget(request)?;
+    }
+
+    Ok(())
 }
 
 /// Sessions for everything but bearer-token requests. An API client sends no cookie back, so starting a session
@@ -68,6 +88,20 @@ impl Middleware for VerifyCsrfUnlessBearer {
 pub async fn session_only(request: Request, next: Next) -> laravel::Result<Response> {
     if request.bearer_token().is_some() {
         return Err(laravel::abort_with(403, "This action can't be done with an API key."));
+    }
+
+    Ok(next.run(request).await)
+}
+
+/// Keeps an admin who's impersonating someone from changing how that user signs in, or making keys that would
+/// still work afterwards.
+#[middleware]
+pub async fn not_impersonating(request: Request, next: Next) -> laravel::Result<Response> {
+    if Impersonation::current(&request).is_some() {
+        return Err(laravel::abort_with(
+            403,
+            "You can't do this while impersonating someone.",
+        ));
     }
 
     Ok(next.run(request).await)

@@ -2,7 +2,9 @@ use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::{account, admin, auth, branding, invites, meta, openapi, servers};
-use crate::http::middleware::{AuthenticateSessionOrKey, accept_json, admin_area, session_only, two_factor_policy};
+use crate::http::middleware::{
+    AuthenticateSessionOrKey, accept_json, admin_area, not_impersonating, session_only, two_factor_policy,
+};
 use crate::models::Area;
 
 /// The API the SPA talks to. It lives in the `web` group so it gets the session and CSRF protection. Most of it also
@@ -35,24 +37,28 @@ pub fn routes(route: &mut Router) {
 
             route.middleware(session_only).group(|route| {
                 route.post("/auth/logout", auth::session::destroy);
-                route
-                    .post("/invites/{token}/accept", invites::accept)
-                    .middleware(Throttle::per(20, 10.minutes()).bucket("invite-accept"));
+                route.delete("/auth/impersonation", auth::impersonation::destroy);
                 route.put("/account/alerts", account::alerts::update);
-                route.put("/account/email", account::email::update);
-                route.put("/account/password", account::password::update);
-                route.post("/account/two-factor", account::two_factor::store);
-                route.put("/account/two-factor", account::two_factor::update);
-                route.delete("/account/two-factor", account::two_factor::destroy);
                 route.get("/account/passkeys", account::passkeys::index);
-                route.post("/account/passkeys/options", account::passkeys::options::store);
-                route.post("/account/passkeys", account::passkeys::store);
-                route.delete("/account/passkeys/{id}", account::passkeys::destroy);
-                route.post("/account/ssh-keys", account::ssh_keys::store);
-                route.delete("/account/ssh-keys/{id}", account::ssh_keys::destroy);
                 route.get("/account/api-keys", account::api_keys::index);
-                route.post("/account/api-keys", account::api_keys::store);
-                route.delete("/account/api-keys/{identifier}", account::api_keys::destroy);
+
+                route.middleware(not_impersonating).group(|route| {
+                    route
+                        .post("/invites/{token}/accept", invites::accept)
+                        .middleware(Throttle::per(20, 10.minutes()).bucket("invite-accept"));
+                    route.put("/account/email", account::email::update);
+                    route.put("/account/password", account::password::update);
+                    route.post("/account/two-factor", account::two_factor::store);
+                    route.put("/account/two-factor", account::two_factor::update);
+                    route.delete("/account/two-factor", account::two_factor::destroy);
+                    route.post("/account/passkeys/options", account::passkeys::options::store);
+                    route.post("/account/passkeys", account::passkeys::store);
+                    route.delete("/account/passkeys/{id}", account::passkeys::destroy);
+                    route.post("/account/ssh-keys", account::ssh_keys::store);
+                    route.delete("/account/ssh-keys/{id}", account::ssh_keys::destroy);
+                    route.post("/account/api-keys", account::api_keys::store);
+                    route.delete("/account/api-keys/{identifier}", account::api_keys::destroy);
+                });
             });
         });
 
@@ -262,8 +268,14 @@ pub fn routes(route: &mut Router) {
                     route.put("/roles/{admin_role}", admin::roles::update);
                     route.delete("/roles/{admin_role}", admin::roles::destroy);
 
+                    route
+                        .post("/users/{user}/impersonation", admin::users::impersonation::store)
+                        .middleware(session_only);
+
                     route.get("/application-keys", admin::application_keys::index);
-                    route.post("/application-keys", admin::application_keys::store);
+                    route
+                        .post("/application-keys", admin::application_keys::store)
+                        .middleware(not_impersonating);
                     route.delete("/application-keys/{identifier}", admin::application_keys::destroy);
                 });
 

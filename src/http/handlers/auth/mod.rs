@@ -1,4 +1,5 @@
 pub mod checkpoint;
+pub mod impersonation;
 pub mod passkey;
 pub mod password;
 pub mod session;

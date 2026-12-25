@@ -1,3 +1,4 @@
+pub mod impersonation;
 pub mod two_factor;
 
 use laravel::auth::{Authenticated, Passwords};
